@@ -1,0 +1,1091 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ExternalLink,
+  Image as ImageIcon,
+  Loader2,
+  Play,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import { DISCIPLINE_KEYS } from '../data/portfolioStore'
+import { getVideoEmbedInfo, getYouTubeThumbnailUrl } from '../lib/mediaUtils'
+import { supabase } from '../lib/supabaseClient'
+import RichTextEditor from './RichTextEditor'
+
+function formatSecondsToMMSS(sec) {
+  if (!Number.isFinite(sec) || sec <= 0) return ''
+  const mins = Math.floor(sec / 60)
+  const secs = Math.floor(sec % 60)
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+export default function AdminProjectEditor({
+  initialProject,
+  initialDiscipline,
+  taxonomies,
+  portfolioMap = {},
+  mediaAssets = [],
+  onAddCategory,
+  onSave,
+  onClose,
+}) {
+  const isEditing = Boolean(initialProject)
+  const draftKey = `cgsapphire_editor_draft_${initialProject?.id || 'new'}`
+
+  const [discipline, setDiscipline] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(draftKey)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (parsed?.discipline) return parsed.discipline
+      }
+    } catch {
+      // ignore
+    }
+    return initialDiscipline || 'post-production'
+  })
+  const availableCategories = taxonomies?.[discipline]?.categories || []
+
+  const [form, setForm] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(draftKey)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (parsed?.form) return parsed.form
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      id: initialProject?.id || `${initialDiscipline || 'post-production'}-${Date.now()}`,
+      slug: initialProject?.slug || '',
+      title: initialProject?.title || '',
+      category: initialProject?.category || availableCategories[0] || '',
+      tags: initialProject?.tags || [],
+      cardBadges: initialProject?.cardBadges || [],
+      summary: initialProject?.summary || '',
+      description: initialProject?.description || '',
+      duration: initialProject?.duration || '01:00',
+      thumbnailUrl: initialProject?.thumbnailUrl || '',
+      videoUrl: initialProject?.videoUrl || '',
+      client: initialProject?.client || '',
+      year: initialProject?.year || '2026',
+      visibility:
+        initialProject?.visibility ||
+        (initialProject?.published === false ? 'draft' : 'published'),
+      featured: Boolean(initialProject?.featured),
+      blocks: initialProject?.blocks || [],
+      hoverHighlight: initialProject?.hoverHighlight || {
+        enabled: true,
+        previewVideoUrl: '',
+        startSeconds: 0,
+        endSeconds: 6,
+      },
+      order: initialProject?.order ?? 1,
+    }
+  })
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ discipline, form }))
+    } catch {
+      // ignore quota errors
+    }
+  }, [draftKey, discipline, form])
+
+  const clearDraftAndClose = () => {
+    try {
+      sessionStorage.removeItem(draftKey)
+    } catch {
+      // ignore
+    }
+    onClose()
+  }
+
+  const [addingCategory, setAddingCategory] = useState(false)
+  const [newCatInput, setNewCatInput] = useState('')
+  const [tagInput, setTagInput] = useState('')
+  const [uploadingTarget, setUploadingTarget] = useState('') // '' | 'video' | 'thumb' | blockId
+  const [transientPreview, setTransientPreview] = useState({ thumb: '', video: '' })
+  const [transientBlockPreviews, setTransientBlockPreviews] = useState({})
+  const [thumbLoadError, setThumbLoadError] = useState(false)
+  const [videoLoadError, setVideoLoadError] = useState(false)
+  const [showMediaPicker, setShowMediaPicker] = useState(false)
+  const [uploadNotice, setUploadNotice] = useState('')
+  const [uploadError, setUploadError] = useState('')
+  const [bucketMissing, setBucketMissing] = useState(false)
+
+  // Compute featured count for the currently selected discipline (max 2)
+  const disciplineProjects = portfolioMap[discipline] || []
+  const otherFeaturedCount = disciplineProjects.filter(
+    (p) => p.featured && p.id !== form.id
+  ).length
+  const totalFeaturedInDiscipline = otherFeaturedCount + (form.featured ? 1 : 0)
+  const featuredLimitReached = !form.featured && otherFeaturedCount >= 2
+
+  const uploadToMediaBucket = async (file, folder, targetKey) => {
+    setUploadError('')
+    setUploadNotice('')
+    setBucketMissing(false)
+
+    if (!supabase) {
+      setUploadError(
+        'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env to upload media.'
+      )
+      return ''
+    }
+
+    setUploadingTarget(targetKey)
+    try {
+      const safeName = `${folder}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+      const { error } = await supabase.storage.from('studio-media').upload(safeName, file, {
+        upsert: true,
+        contentType: file.type || undefined,
+      })
+
+      if (error) {
+        const isMissing = error.message.toLowerCase().includes('bucket')
+        setBucketMissing(isMissing)
+        setUploadError(
+          isMissing
+            ? "Bucket 'studio-media' not found — run the SQL below in Supabase SQL Editor."
+            : `Supabase Storage error (${file.name}): ${error.message}`
+        )
+        return ''
+      }
+
+      const { data } = supabase.storage.from('studio-media').getPublicUrl(safeName)
+      const publicUrl = data?.publicUrl || ''
+      if (!publicUrl) {
+        setUploadError('Upload succeeded, but could not retrieve public URL.')
+        return ''
+      }
+
+      setUploadNotice(`Uploaded ${file.name} to studio-media.`)
+      return publicUrl
+    } catch (err) {
+      setUploadError(err?.message || 'Unexpected upload error.')
+      return ''
+    } finally {
+      setUploadingTarget('')
+    }
+  }
+
+  const handleVideoFileUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setVideoLoadError(false)
+
+    const probeUrl = URL.createObjectURL(file)
+    setTransientPreview((prev) => ({ ...prev, video: probeUrl }))
+    const probe = document.createElement('video')
+    probe.preload = 'metadata'
+    probe.src = probeUrl
+    probe.onloadedmetadata = () => {
+      const formatted = formatSecondsToMMSS(probe.duration)
+      if (formatted) {
+        setForm((prev) => ({ ...prev, duration: formatted }))
+      }
+    }
+
+    const publicUrl = await uploadToMediaBucket(file, 'videos', 'video')
+    if (publicUrl) {
+      setVideoLoadError(false)
+      setForm((prev) => ({
+        ...prev,
+        videoUrl: publicUrl,
+        hoverHighlight: { ...prev.hoverHighlight, previewVideoUrl: publicUrl },
+      }))
+    }
+    setTransientPreview((prev) => ({ ...prev, video: '' }))
+    setTimeout(() => URL.revokeObjectURL(probeUrl), 150)
+    e.target.value = ''
+  }
+
+  const handleThumbnailUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setThumbLoadError(false)
+
+    const tempUrl = URL.createObjectURL(file)
+    setTransientPreview((prev) => ({ ...prev, thumb: tempUrl }))
+
+    const publicUrl = await uploadToMediaBucket(file, 'thumbnails', 'thumb')
+    if (publicUrl) {
+      setThumbLoadError(false)
+      setForm((prev) => ({ ...prev, thumbnailUrl: publicUrl }))
+    }
+    setTransientPreview((prev) => ({ ...prev, thumb: '' }))
+    setTimeout(() => URL.revokeObjectURL(tempUrl), 150)
+    e.target.value = ''
+  }
+
+  const handleBlockMediaUpload = async (e, blockId, blockType) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    const tempUrl = URL.createObjectURL(file)
+    setTransientBlockPreviews((prev) => ({ ...prev, [blockId]: tempUrl }))
+
+    const folder = blockType === 'video' ? 'clips' : 'blocks'
+    const publicUrl = await uploadToMediaBucket(file, folder, blockId)
+    if (publicUrl) {
+      updateBlock(blockId, 'mediaUrl', publicUrl)
+    }
+    setTransientBlockPreviews((prev) => {
+      const next = { ...prev }
+      delete next[blockId]
+      return next
+    })
+    setTimeout(() => URL.revokeObjectURL(tempUrl), 150)
+    e.target.value = ''
+  }
+
+  const handleAutoGrabYouTubeThumb = () => {
+    setUploadError('')
+    const thumb = getYouTubeThumbnailUrl(form.videoUrl)
+    if (thumb) {
+      setForm((prev) => ({ ...prev, thumbnailUrl: thumb }))
+      setUploadNotice('Grabbed YouTube thumbnail.')
+    } else {
+      setUploadError('Enter a valid YouTube URL first to grab its thumbnail.')
+    }
+  }
+
+  const handleConfirmNewCategory = () => {
+    const trimmed = newCatInput.trim()
+    if (!trimmed) return
+    if (onAddCategory) {
+      onAddCategory(discipline, trimmed)
+    }
+    setForm((prev) => ({ ...prev, category: trimmed }))
+    setNewCatInput('')
+    setAddingCategory(false)
+  }
+
+  const handleAddTag = (raw) => {
+    const clean = raw.trim()
+    if (!clean) return
+    setForm((prev) => {
+      const nextTags = prev.tags.includes(clean) ? prev.tags : [...prev.tags, clean]
+      const nextBadges = prev.cardBadges.includes(clean)
+        ? prev.cardBadges
+        : [...prev.cardBadges, clean].slice(0, 3)
+      return { ...prev, tags: nextTags, cardBadges: nextBadges }
+    })
+    setTagInput('')
+  }
+
+  const removeTag = (tag) => {
+    setForm((prev) => ({
+      ...prev,
+      tags: prev.tags.filter((t) => t !== tag),
+      cardBadges: prev.cardBadges.filter((b) => b !== tag),
+    }))
+  }
+
+  const addBlock = (type) => {
+    const block = {
+      id: `blk-${Date.now()}`,
+      type,
+      title:
+        type === 'text'
+          ? 'Breakdown Note'
+          : type === 'image'
+            ? 'Still Frame'
+            : 'Inline Clip',
+      body: type === 'text' ? '' : undefined,
+      mediaUrl: type !== 'text' ? '' : undefined,
+      caption: type !== 'text' ? '' : undefined,
+    }
+    setForm((prev) => ({ ...prev, blocks: [...prev.blocks, block] }))
+  }
+
+  const updateBlock = (id, field, value) => {
+    setForm((prev) => ({
+      ...prev,
+      blocks: prev.blocks.map((b) => (b.id === id ? { ...b, [field]: value } : b)),
+    }))
+  }
+
+  const moveBlock = (index, dir) => {
+    const target = index + dir
+    if (target < 0 || target >= form.blocks.length) return
+    const copy = [...form.blocks]
+    ;[copy[index], copy[target]] = [copy[target], copy[index]]
+    setForm((prev) => ({ ...prev, blocks: copy }))
+  }
+
+  const deleteBlock = (id) => {
+    setForm((prev) => ({
+      ...prev,
+      blocks: prev.blocks.filter((b) => b.id !== id),
+    }))
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    if (!form.title.trim()) return
+
+    const generatedSlug =
+      form.slug.trim() ||
+      form.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '')
+
+    const stripBlob = (u) => (u && u.startsWith('blob:') ? '' : u)
+
+    const payload = {
+      ...form,
+      title: form.title.trim(),
+      slug: generatedSlug || `project-${Date.now()}`,
+      thumbnailUrl: stripBlob(form.thumbnailUrl),
+      videoUrl: stripBlob(form.videoUrl),
+      blocks: (form.blocks || []).map((b) =>
+        b.mediaUrl ? { ...b, mediaUrl: stripBlob(b.mediaUrl) } : b
+      ),
+      published: form.visibility === 'published',
+      cardBadges:
+        form.cardBadges.length > 0 ? form.cardBadges.slice(0, 3) : form.tags.slice(0, 3),
+    }
+
+    try {
+      sessionStorage.removeItem(draftKey)
+    } catch {
+      // ignore
+    }
+    onSave(discipline, payload, initialDiscipline)
+  }
+
+  const activeThumbUrl = transientPreview.thumb || form.thumbnailUrl
+  const activeVideoUrl = transientPreview.video || form.videoUrl
+  const embedInfo = getVideoEmbedInfo(activeVideoUrl)
+  const previewDisciplinePath =
+    DISCIPLINE_KEYS.find((d) => d.id === discipline)?.basePath || '/post-production'
+
+  const categoryOptions = [...new Set([...availableCategories, ...(form.category ? [form.category] : [])])]
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111114]/65 p-3 backdrop-blur-xs sm:p-6">
+      <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#111114]/20 bg-[#F5F2EB] text-[#111114] shadow-2xl">
+        {/* Top Drawer Header */}
+        <div className="flex items-center justify-between border-b border-[#111114]/15 bg-[#FFFDF9]/90 px-6 py-4">
+          <div>
+            <p className="font-mono-label text-[11px] tracking-[0.2em] text-[#785308] uppercase">
+              STUDIO UPLOADER // {isEditing ? 'EDIT PROJECT' : 'NEW PROJECT'}
+            </p>
+            <h2 className="font-editorial text-2xl font-medium text-[#111114]">
+              {form.title || 'Untitled Studio Project'}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {form.slug && (
+              <a
+                href={`${previewDisciplinePath}/${form.slug}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#111114]/15 bg-[#FFF6DD] px-3.5 py-1.5 text-xs font-medium text-[#111114] hover:bg-[#FFE7A0]"
+              >
+                <span>Preview Page</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={clearDraftAndClose}
+              aria-label="Close editor"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#111114]/15 bg-[#FFF6DD] hover:bg-[#FFE7A0]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Two-Column Body */}
+        <form
+          onSubmit={handleSubmit}
+          className="grid flex-1 grid-cols-1 gap-8 overflow-y-auto p-6 lg:grid-cols-12"
+        >
+          {/* Left Column: Details & Modular Blocks */}
+          <div className="space-y-6 lg:col-span-7">
+            {uploadError && (
+              <div
+                role="alert"
+                className="space-y-2 rounded-xl border border-[#991B1B]/30 bg-[#FEE2E2] px-4 py-3 text-xs font-medium text-[#991B1B]"
+              >
+                <p>{uploadError}</p>
+                {bucketMissing && (
+                  <pre className="overflow-x-auto rounded bg-white/80 p-2 font-mono text-[10px] text-[#111114]">
+                    {`insert into storage.buckets (id, name, public) values ('studio-media', 'studio-media', true) on conflict (id) do update set public = true;`}
+                  </pre>
+                )}
+              </div>
+            )}
+            {/* Discipline & Visibility */}
+            <div className="grid grid-cols-1 gap-4 rounded-xl border border-[#111114]/12 bg-[#FFFDF9]/80 p-4 sm:grid-cols-2">
+              <div>
+                <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                  Discipline
+                </label>
+                <select
+                  value={discipline}
+                  onChange={(e) => {
+                    const nextDisc = e.target.value
+                    setDiscipline(nextDisc)
+                    const nextCats = taxonomies?.[nextDisc]?.categories || []
+                    if (nextCats.length > 0 && !nextCats.includes(form.category)) {
+                      setForm((prev) => ({ ...prev, category: nextCats[0] }))
+                    }
+                  }}
+                  className="mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-1.5 text-sm font-medium focus:border-[#785308] focus:outline-none"
+                >
+                  {DISCIPLINE_KEYS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                  Visibility
+                </label>
+                <select
+                  value={form.visibility}
+                  onChange={(e) => setForm((prev) => ({ ...prev, visibility: e.target.value }))}
+                  className="mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-1.5 text-sm font-medium focus:border-[#785308] focus:outline-none"
+                >
+                  <option value="published">Published (Public)</option>
+                  <option value="unlisted">Unlisted (Direct Link Only)</option>
+                  <option value="draft">Draft (Hidden)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Title & Slug */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                  Project Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.title}
+                  onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                  placeholder="Procedural Urban Destruction"
+                  className="mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-2 text-base font-medium focus:border-[#785308] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                  URL Slug
+                </label>
+                <input
+                  type="text"
+                  value={form.slug}
+                  onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))}
+                  placeholder="auto-generated-from-title"
+                  className="font-mono-label mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-2 text-xs text-[#3F3F46] focus:border-[#785308] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Category Dropdown + Duration + Client + Year */}
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div className="col-span-2 sm:col-span-2">
+                <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                  Category
+                </label>
+                {addingCategory ? (
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={newCatInput}
+                      onChange={(e) => setNewCatInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleConfirmNewCategory()
+                        }
+                      }}
+                      placeholder="New category name..."
+                      className="flex-1 border-b border-[#785308] bg-transparent py-1 text-sm focus:outline-none"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={handleConfirmNewCategory}
+                      className="cursor-pointer rounded-full bg-[#FFE7A0] px-2.5 py-1 text-[11px] font-medium"
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddingCategory(false)}
+                      className="cursor-pointer p-1 text-[#52525B]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <select
+                    value={form.category}
+                    onChange={(e) => {
+                      if (e.target.value === '__new__') {
+                        setAddingCategory(true)
+                      } else {
+                        setForm((prev) => ({ ...prev, category: e.target.value }))
+                      }
+                    }}
+                    className="mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-1.5 text-sm font-medium focus:border-[#785308] focus:outline-none"
+                  >
+                    {categoryOptions.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                    <option value="__new__">+ New Category...</option>
+                  </select>
+                )}
+              </div>
+
+              <div>
+                <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                  Duration
+                </label>
+                <input
+                  type="text"
+                  value={form.duration}
+                  onChange={(e) => setForm((prev) => ({ ...prev, duration: e.target.value }))}
+                  placeholder="01:45"
+                  className="font-mono-label mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-1.5 text-sm focus:border-[#785308] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                  Year / Client
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    type="text"
+                    value={form.year}
+                    onChange={(e) => setForm((prev) => ({ ...prev, year: e.target.value }))}
+                    placeholder="2026"
+                    className="font-mono-label w-14 border-b border-[#111114]/20 bg-transparent py-1.5 text-sm focus:border-[#785308] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={form.client}
+                    onChange={(e) => setForm((prev) => ({ ...prev, client: e.target.value }))}
+                    placeholder="Client"
+                    className="min-w-0 flex-1 border-b border-[#111114]/20 bg-transparent py-1.5 text-sm focus:border-[#785308] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Video / Media Source & Thumbnail Manager */}
+            <div className="space-y-4 rounded-xl border border-[#111114]/12 bg-[#FFFDF9]/80 p-4">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="font-mono-label text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                    Video Source (MP4 / YouTube / Vimeo)
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FFE7A0] px-3 py-1 text-xs font-medium hover:bg-[#FFECB5]">
+                    {uploadingTarget === 'video' ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Upload className="h-3 w-3" />
+                    )}
+                    <span>{uploadingTarget === 'video' ? 'Uploading...' : 'Upload Video'}</span>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      disabled={Boolean(uploadingTarget)}
+                      onChange={handleVideoFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <input
+                  type="text"
+                  value={form.videoUrl}
+                  onChange={(e) => {
+                    setVideoLoadError(false)
+                    setForm((prev) => ({ ...prev, videoUrl: e.target.value }))
+                  }}
+                  placeholder="https://youtube.com/watch?v=... or Supabase storage URL"
+                  className="mt-2 w-full border-b border-[#111114]/20 bg-transparent py-1.5 text-sm focus:border-[#785308] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="font-mono-label text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                    16:9 Thumbnail Image
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleAutoGrabYouTubeThumb}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#111114]/15 bg-[#FFF6DD] px-2.5 py-1 text-[11px] font-medium hover:bg-[#FFECB5]"
+                    >
+                      <Sparkles className="h-3 w-3 text-[#785308]" />
+                      <span>Grab YouTube</span>
+                    </button>
+                    {mediaAssets.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMediaPicker((prev) => !prev)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#111114]/15 bg-[#FFF6DD] px-2.5 py-1 text-[11px] font-medium hover:bg-[#FFECB5]"
+                      >
+                        <ImageIcon className="h-3 w-3 text-[#785308]" />
+                        <span>Media Library</span>
+                      </button>
+                    )}
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FFE7A0] px-3 py-1 text-[11px] font-medium hover:bg-[#FFECB5]">
+                      {uploadingTarget === 'thumb' ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Upload className="h-3 w-3" />
+                      )}
+                      <span>{uploadingTarget === 'thumb' ? 'Uploading...' : 'Upload'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={Boolean(uploadingTarget)}
+                        onChange={handleThumbnailUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={form.thumbnailUrl}
+                  onChange={(e) => {
+                    setThumbLoadError(false)
+                    setForm((prev) => ({ ...prev, thumbnailUrl: e.target.value }))
+                  }}
+                  placeholder="https://... or /images/thumb.webp"
+                  className="mt-2 w-full border-b border-[#111114]/20 bg-transparent py-1.5 text-sm focus:border-[#785308] focus:outline-none"
+                />
+
+                {showMediaPicker && mediaAssets.length > 0 && (
+                  <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-[#111114]/10 bg-[#FFF6DD] p-2">
+                    {mediaAssets.map((asset) => (
+                      <button
+                        key={asset.id}
+                        type="button"
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, thumbnailUrl: asset.url }))
+                          setShowMediaPicker(false)
+                        }}
+                        className="cursor-pointer overflow-hidden rounded border border-[#111114]/15 text-left hover:border-[#785308]"
+                      >
+                        <img
+                          src={asset.url}
+                          alt={asset.name}
+                          className="aspect-video w-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {uploadNotice && (
+                <p className="text-xs font-medium text-[#15803D]">{uploadNotice}</p>
+              )}
+              {uploadError && (
+                <p role="alert" className="text-xs font-medium text-[#991B1B]">
+                  {uploadError}
+                </p>
+              )}
+            </div>
+
+            {/* Tags */}
+            <div>
+              <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                Software / Tech Tags (First 3 show on Card)
+              </label>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {form.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#FFECB5] px-3 py-1 text-xs font-medium text-[#111114]"
+                  >
+                    <span>{tag}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeTag(tag)}
+                      className="cursor-pointer text-[#111114]/60 hover:text-[#991B1B]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  type="text"
+                  value={tagInput}
+                  onChange={(e) => setTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault()
+                      handleAddTag(tagInput)
+                    }
+                  }}
+                  placeholder="Add tag + Enter..."
+                  className="border-b border-[#111114]/20 bg-transparent py-1 text-xs focus:border-[#785308] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Summary & Description */}
+            <div>
+              <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                Card Summary (Shown in Grid)
+              </label>
+              <input
+                type="text"
+                value={form.summary}
+                onChange={(e) => setForm((prev) => ({ ...prev, summary: e.target.value }))}
+                placeholder="Concise 1–2 line summary..."
+                className="mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-2 text-sm focus:border-[#785308] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="font-mono-label block text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                Full Project Description
+              </label>
+              <textarea
+                rows={4}
+                value={form.description}
+                onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+                placeholder="Full technical breakdown and creative direction..."
+                className="mt-1.5 w-full resize-y border-b border-[#111114]/20 bg-transparent py-2 text-sm leading-relaxed focus:border-[#785308] focus:outline-none"
+              />
+            </div>
+
+            {/* Modular Case-Study Blocks */}
+            <div className="rounded-xl border border-[#111114]/12 bg-[#FFFDF9]/80 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono-label text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                  Case-Study Breakdown Blocks
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => addBlock('text')}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FFF6DD] px-2.5 py-1 text-[11px] font-medium hover:bg-[#FFE7A0]"
+                  >
+                    <Plus className="h-3 w-3" /> Text
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addBlock('image')}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FFF6DD] px-2.5 py-1 text-[11px] font-medium hover:bg-[#FFE7A0]"
+                  >
+                    <Plus className="h-3 w-3" /> Image
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addBlock('video')}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FFF6DD] px-2.5 py-1 text-[11px] font-medium hover:bg-[#FFE7A0]"
+                  >
+                    <Plus className="h-3 w-3" /> Clip
+                  </button>
+                </div>
+              </div>
+
+              {form.blocks.length > 0 && (
+                <div className="mt-4 space-y-4">
+                  {form.blocks.map((blk, idx) => (
+                    <div
+                      key={blk.id}
+                      className="space-y-2.5 rounded-lg border border-[#111114]/12 bg-[#FFF6DD] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-label text-[10px] tracking-[0.14em] text-[#785308] uppercase">
+                          {blk.type === 'video' ? 'CLIP BLOCK' : `${blk.type.toUpperCase()} BLOCK`}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {blk.type !== 'text' && (
+                            <label className="mr-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FFE7A0] px-2.5 py-0.5 text-[11px] font-medium hover:bg-[#FFECB5]">
+                              {uploadingTarget === blk.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Upload className="h-3 w-3" />
+                              )}
+                              <span>
+                                {uploadingTarget === blk.id
+                                  ? 'Uploading...'
+                                  : blk.type === 'image'
+                                    ? 'Upload Image'
+                                    : 'Upload Clip'}
+                              </span>
+                              <input
+                                type="file"
+                                accept={blk.type === 'image' ? 'image/*' : 'video/*'}
+                                disabled={Boolean(uploadingTarget)}
+                                onChange={(e) => handleBlockMediaUpload(e, blk.id, blk.type)}
+                                className="hidden"
+                              />
+                            </label>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => moveBlock(idx, -1)}
+                            disabled={idx === 0}
+                            className="cursor-pointer rounded p-1 disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveBlock(idx, 1)}
+                            disabled={idx === form.blocks.length - 1}
+                            className="cursor-pointer rounded p-1 disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteBlock(blk.id)}
+                            className="cursor-pointer rounded p-1 text-[#991B1B]"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={blk.title || ''}
+                        onChange={(e) => updateBlock(blk.id, 'title', e.target.value)}
+                        placeholder="Block heading..."
+                        className="w-full border-b border-[#111114]/15 bg-transparent py-1 text-xs font-semibold focus:outline-none"
+                      />
+
+                      {blk.type === 'text' ? (
+                        <RichTextEditor
+                          value={blk.body || ''}
+                          onChange={(html) => updateBlock(blk.id, 'body', html)}
+                          placeholder="Write formatted breakdown notes..."
+                        />
+                      ) : (
+                        <>
+                          {(transientBlockPreviews[blk.id] || blk.mediaUrl) && (
+                            <div className="aspect-video w-full overflow-hidden rounded border border-[#111114]/15 bg-[#141418]">
+                              {blk.type === 'image' ? (
+                                <img
+                                  key={transientBlockPreviews[blk.id] || blk.mediaUrl}
+                                  src={transientBlockPreviews[blk.id] || blk.mediaUrl}
+                                  alt={blk.title || ''}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <video
+                                  key={transientBlockPreviews[blk.id] || blk.mediaUrl}
+                                  src={transientBlockPreviews[blk.id] || blk.mediaUrl}
+                                  controls
+                                  preload="metadata"
+                                  playsInline
+                                  className="h-full w-full object-contain"
+                                />
+                              )}
+                            </div>
+                          )}
+                          <input
+                            type="text"
+                            value={blk.mediaUrl || ''}
+                            onChange={(e) => updateBlock(blk.id, 'mediaUrl', e.target.value)}
+                            placeholder="Media URL..."
+                            className="w-full border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={blk.caption || ''}
+                            onChange={(e) => updateBlock(blk.id, 'caption', e.target.value)}
+                            placeholder="Caption..."
+                            className="w-full border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none"
+                          />
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Live Card & Player Preview */}
+          <div className="space-y-6 lg:col-span-5">
+            <div className="sticky top-0 space-y-6 rounded-2xl border border-[#111114]/15 bg-[#FFFDF9]/90 p-5">
+              <div>
+                <p className="font-mono-label text-[11px] tracking-[0.18em] text-[#785308] uppercase">
+                  Live Grid Card Preview
+                </p>
+
+                <div className="mt-3">
+                  <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-[#141418] shadow-sm">
+                    {activeThumbUrl && !thumbLoadError ? (
+                      <img
+                        key={activeThumbUrl}
+                        src={activeThumbUrl}
+                        alt={form.title}
+                        onError={() => setThumbLoadError(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div
+                        className="flex h-full w-full items-center justify-center"
+                        style={{
+                          backgroundImage:
+                            'radial-gradient(circle at 72% 35%, rgba(255, 231, 160, 0.1), transparent 56%), linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
+                          backgroundSize: '100% 100%, 36px 36px, 36px 36px',
+                        }}
+                      >
+                        {thumbLoadError && (
+                          <span className="font-mono-label rounded bg-black/70 px-2.5 py-1 text-[10px] text-[#FFE7A0]">
+                            Thumbnail unreachable (check bucket public access)
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <span className="font-mono-label absolute right-3 bottom-3 rounded bg-[#111114]/80 px-2 py-0.5 text-[11px] font-medium text-[#F5F2EB]">
+                      {form.duration || '01:00'}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-3 text-base font-semibold tracking-[0.03em] text-[#111114] uppercase">
+                    {form.title || 'Project Title'}
+                  </h3>
+                  <p className="mt-1 text-xs">
+                    <span className="font-medium text-[#A67C2E] uppercase">
+                      {form.category || 'Category'}
+                    </span>
+                    {form.tags.length > 0 && (
+                      <>
+                        <span className="mx-1.5 text-[#111114]/35">•</span>
+                        <span className="text-[#6E3B2E]">
+                          {form.tags.slice(0, 3).join(', ')}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                  <div className="my-2 border-b border-[#111114]/15" />
+                  <p className="text-xs leading-relaxed text-[#3F3F46]">
+                    {form.summary || 'Your concise project summary will appear here.'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Player Preview */}
+              <div className="border-t border-[#111114]/10 pt-4">
+                <p className="font-mono-label mb-2 text-[11px] tracking-[0.18em] text-[#785308] uppercase">
+                  Player Preview
+                </p>
+                <div className="aspect-video w-full overflow-hidden rounded-lg bg-[#141418]">
+                  {embedInfo.kind === 'iframe' ? (
+                    <iframe
+                      key={embedInfo.src}
+                      src={embedInfo.src}
+                      title="Video preview"
+                      className="h-full w-full border-0"
+                      allowFullScreen
+                    />
+                  ) : embedInfo.kind === 'video' && !videoLoadError ? (
+                    <video
+                      key={embedInfo.src}
+                      src={embedInfo.src}
+                      controls
+                      preload="metadata"
+                      playsInline
+                      onError={() => setVideoLoadError(true)}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-[#F5F2EB]/60">
+                      <Play className="h-5 w-5 text-[#FFE7A0]" />
+                      <span className="font-mono-label text-[10px] tracking-[0.16em] uppercase">
+                        {videoLoadError
+                          ? 'Video failed to load (verify public bucket or URL)'
+                          : 'No Video Attached'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Featured Toggle (2-Slot Limit) & Save */}
+              <div className="space-y-4 border-t border-[#111114]/10 pt-4">
+                <div>
+                  <label
+                    title={
+                      featuredLimitReached
+                        ? 'Max 2 featured projects per section — uncheck one first'
+                        : undefined
+                    }
+                    className={`flex items-center justify-between text-sm font-medium ${
+                      featuredLimitReached ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                    }`}
+                  >
+                    <span>
+                      Featured on Home{' '}
+                      <span className="font-mono-label text-xs text-[#785308]">
+                        ({totalFeaturedInDiscipline}/2 slots used)
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      disabled={featuredLimitReached}
+                      checked={form.featured}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, featured: e.target.checked }))
+                      }
+                    />
+                  </label>
+                  {featuredLimitReached && (
+                    <p className="mt-1 text-[11px] font-medium text-[#991B1B]">
+                      Max 2 featured projects per section — uncheck one first.
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={Boolean(uploadingTarget)}
+                    className="flex-1 cursor-pointer rounded-full bg-[#FFE7A0] px-5 py-2.5 text-sm font-medium text-[#111114] shadow-[0_4px_14px_rgba(217,165,58,0.28)] hover:bg-[#FFECB5] disabled:opacity-50"
+                  >
+                    {isEditing ? 'Save Changes' : 'Publish Project'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearDraftAndClose}
+                    className="cursor-pointer rounded-full border border-[#111114]/15 bg-[#FFF6DD] px-4 py-2.5 text-sm font-medium hover:bg-[#FFECB5]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
