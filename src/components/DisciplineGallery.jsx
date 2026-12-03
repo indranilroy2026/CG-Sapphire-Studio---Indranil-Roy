@@ -135,7 +135,9 @@ export default function DisciplineGallery({ config, projects, basePath }) {
         ) : (
           <div className="mt-12 rounded-lg border border-black/[0.06] bg-[#FFF6DD] px-6 py-12 text-center">
             <p className="text-sm text-[#52525B]">
-              No projects match this filter yet.
+              {projects.length === 0
+                ? 'No projects published in this discipline yet.'
+                : 'No projects match this filter yet.'}
             </p>
           </div>
         )}

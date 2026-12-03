@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Menu, X } from 'lucide-react'
+import { useSiteSettings } from '../data/siteSettingsStore'
 
 const NAV_LINKS = [
   { label: 'Post Production', to: '/post-production' },
   { label: 'Production', to: '/production' },
-  { label: 'Electronics', to: '/electronics' },
-  { label: 'Web Dev', to: '/web-development' },
+  { label: 'Electronics', to: '/electronics', settingKey: 'showElectronics' },
+  { label: 'Web Dev', to: '/web-development', settingKey: 'showWebDev' },
   { label: 'Contact', to: '/contact' },
 ]
 
@@ -15,6 +16,10 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
+  const { home_content: homeContent } = useSiteSettings()
+  const visibleLinks = NAV_LINKS.filter(
+    (item) => !item.settingKey || homeContent?.[item.settingKey] !== false
+  )
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 16)
@@ -49,7 +54,7 @@ export default function Navbar() {
 
           {/* Desktop Links (Title Case) */}
           <ul className="hidden items-center gap-7 lg:flex xl:gap-9">
-            {NAV_LINKS.map((item) => (
+            {visibleLinks.map((item) => (
               <li key={item.to}>
                 <NavLink
                   to={item.to}
@@ -91,7 +96,7 @@ export default function Navbar() {
             className="overflow-hidden border-b border-black/10 bg-[#EDEFF2]/95 backdrop-blur-md lg:hidden"
           >
             <ul className="flex w-full flex-col px-6 py-4">
-              {NAV_LINKS.map((item) => (
+              {visibleLinks.map((item) => (
                 <li key={item.to} className="border-b border-black/5 last:border-b-0">
                   <NavLink
                     to={item.to}

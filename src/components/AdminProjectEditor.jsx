@@ -481,7 +481,7 @@ export default function AdminProjectEditor({
                   required
                   value={form.title}
                   onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                  placeholder="Procedural Urban Destruction"
+                  placeholder="Enter project title"
                   className="mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-2 text-base font-medium focus:border-[#785308] focus:outline-none"
                 />
               </div>

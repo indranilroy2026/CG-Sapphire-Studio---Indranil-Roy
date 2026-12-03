@@ -9,6 +9,7 @@ import {
   PORTFOLIO_UPDATED_EVENT,
 } from '../data/portfolioStore'
 import { getVideoEmbedInfo } from '../lib/mediaUtils'
+import { useSiteSettings } from '../data/siteSettingsStore'
 
 const EASE_OUT = [0.22, 1, 0.36, 1]
 
@@ -128,6 +129,14 @@ function FeaturedProjectCard({ project, idx, route }) {
 
 export default function SelectedWork() {
   const [portfolioMap, setPortfolioMap] = useState(() => getPortfolioMap())
+  const { home_content: homeContent } = useSiteSettings()
+
+  const visibleRows = SELECTED_WORK_ROWS.filter((row) => {
+    const key = ROW_KEY_MAP[row.index]
+    if (key === 'electronics' && homeContent?.showElectronics === false) return false
+    if (key === 'web-dev' && homeContent?.showWebDev === false) return false
+    return true
+  })
 
   useEffect(() => {
     const sync = () => setPortfolioMap(getPortfolioMap())
@@ -175,9 +184,9 @@ export default function SelectedWork() {
           </p>
         </motion.div>
 
-        {/* 4 Stacked Category Rows */}
+        {/* Stacked Category Rows */}
         <div className="mt-16 space-y-16 md:space-y-20">
-          {SELECTED_WORK_ROWS.map((row) => {
+          {visibleRows.map((row) => {
             const disciplineKey = ROW_KEY_MAP[row.index]
             const featuredProjects = getFeaturedTwo(portfolioMap[disciplineKey] || [])
 
@@ -214,16 +223,22 @@ export default function SelectedWork() {
                 </div>
 
                 {/* 2-Column Project Card Grid */}
-                <div className="mt-7 grid grid-cols-1 gap-7 md:grid-cols-2 lg:gap-9">
-                  {featuredProjects.map((project, idx) => (
-                    <FeaturedProjectCard
-                      key={project.id}
-                      project={project}
-                      idx={idx}
-                      route={row.route}
-                    />
-                  ))}
-                </div>
+                {featuredProjects.length > 0 ? (
+                  <div className="mt-7 grid grid-cols-1 gap-7 md:grid-cols-2 lg:gap-9">
+                    {featuredProjects.map((project, idx) => (
+                      <FeaturedProjectCard
+                        key={project.id}
+                        project={project}
+                        idx={idx}
+                        route={row.route}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-7 rounded-lg border border-black/10 bg-[#EAE5DA]/45 px-6 py-8 text-sm text-[#52525B]">
+                    No published projects in this discipline yet.
+                  </div>
+                )}
               </motion.div>
             )
           })}

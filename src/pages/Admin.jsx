@@ -1152,7 +1152,7 @@ function AdminWorkspace({ user, onSignOut }) {
                       >
                         <input
                           type="checkbox"
-                          checked={Boolean(siteSettings.home_content[item.k])}
+                          checked={siteSettings.home_content[item.k] !== false}
                           onChange={(e) =>
                             setSiteSettings((prev) => ({
                               ...prev,
@@ -1164,6 +1164,39 @@ function AdminWorkspace({ user, onSignOut }) {
                           }
                         />
                         <span>{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="font-mono-label block text-xs tracking-[0.16em] text-[#785308] uppercase">
+                    Discipline Section Visibility
+                  </span>
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {[
+                      { k: 'showElectronics', label: 'Show Electronics Section' },
+                      { k: 'showWebDev', label: 'Show Web Dev Section' },
+                    ].map((item) => (
+                      <label
+                        key={item.k}
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#111114]/12 bg-[#FFF6DD] px-4 py-3 text-xs font-medium"
+                      >
+                        <span>{item.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={siteSettings.home_content[item.k] !== false}
+                          onChange={(e) =>
+                            setSiteSettings((prev) => ({
+                              ...prev,
+                              home_content: {
+                                ...prev.home_content,
+                                [item.k]: e.target.checked,
+                              },
+                            }))
+                          }
+                          className="h-4 w-4 accent-[#785308]"
+                        />
                       </label>
                     ))}
                   </div>
@@ -1242,6 +1275,21 @@ function AdminWorkspace({ user, onSignOut }) {
                 </div>
 
                 {/* Projects List */}
+                {disciplineList.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#111114]/12 bg-[#FFFDF9]/80 px-6 py-12 text-center">
+                    <p className="text-sm text-[#52525B]">
+                      No projects uploaded in this discipline yet.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => openEditor(activeNav, null)}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#FFE7A0] px-4 py-2 text-xs font-medium hover:bg-[#FFECB5]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>New Upload</span>
+                    </button>
+                  </div>
+                ) : (
                 <div className="space-y-3">
                   {disciplineList.map((project, idx) => {
                     const vis =
@@ -1335,6 +1383,7 @@ function AdminWorkspace({ user, onSignOut }) {
                     )
                   })}
                 </div>
+                )}
 
                 {/* Categories & Tags Taxonomy Editor */}
                 <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[#111114]/12 bg-[#FFFDF9]/80 p-6 md:grid-cols-2">

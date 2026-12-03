@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Check, Eye, EyeOff, KeyRound, Lock, LogOut } from 'lucide-react'
 import {
-  ADMIN_EMAIL,
   isAuthorizedAdmin,
   isSupabaseConfigured,
   supabase,
@@ -25,7 +24,7 @@ export default function AdminAuthGate({ children }) {
   const [error, setError] = useState('')
 
   // Forgot password state
-  const [resetEmail, setResetEmail] = useState(ADMIN_EMAIL || 'cgsapphire01@gmail.com')
+  const [resetEmail, setResetEmail] = useState('')
   const [resetMessage, setResetMessage] = useState('')
 
   // Recovery ("Set New Password") state
@@ -350,7 +349,7 @@ export default function AdminAuthGate({ children }) {
                   required
                   value={resetEmail}
                   onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="cgsapphire01@gmail.com"
+                  placeholder="Enter administrator email"
                   className="mt-2 w-full border-b border-[#111114]/20 bg-transparent py-2 text-base text-[#111114] placeholder:text-[#111114]/35 focus:border-[#785308] focus:outline-none"
                 />
               </div>
@@ -426,7 +425,7 @@ export default function AdminAuthGate({ children }) {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="cgsapphire01@gmail.com"
+                placeholder="Enter administrator email"
                 className="mt-2 w-full border-b border-[#111114]/20 bg-transparent py-2 text-base text-[#111114] placeholder:text-[#111114]/35 focus:border-[#785308] focus:outline-none"
               />
             </div>

@@ -42,6 +42,8 @@ export const DEFAULT_SITE_SETTINGS = {
     showSelectedWork: true,
     showCvStrip: true,
     showFooter: true,
+    showElectronics: true,
+    showWebDev: true,
   },
   discipline_taxonomies: {
     'post-production': {

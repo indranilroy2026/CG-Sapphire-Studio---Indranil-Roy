@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import DisciplineGallery from './components/DisciplineGallery'
@@ -63,13 +63,27 @@ function withFooter(element) {
   )
 }
 
+function isDisciplineHidden(disciplineKey, homeContent) {
+  if (disciplineKey === 'electronics' && homeContent?.showElectronics === false) return true
+  if (disciplineKey === 'web-dev' && homeContent?.showWebDev === false) return true
+  return false
+}
+
 function DisciplineGalleryRoute({ disciplineKey, config, basePath }) {
+  const { home_content: homeContent } = useSiteSettings()
   const projects = usePortfolioProjects(disciplineKey)
+  if (isDisciplineHidden(disciplineKey, homeContent)) {
+    return <Navigate to="/" replace />
+  }
   return <DisciplineGallery config={config} projects={projects} basePath={basePath} />
 }
 
 function DisciplineDetailRoute({ disciplineKey, config, basePath }) {
+  const { home_content: homeContent } = useSiteSettings()
   const projects = usePortfolioProjects(disciplineKey, { includeUnlisted: true })
+  if (isDisciplineHidden(disciplineKey, homeContent)) {
+    return <Navigate to="/" replace />
+  }
   return <DisciplineProjectDetail config={config} projects={projects} basePath={basePath} />
 }
 

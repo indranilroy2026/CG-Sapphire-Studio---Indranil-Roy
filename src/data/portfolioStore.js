@@ -1,9 +1,5 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
-import { postProductionProjects } from './postProductionWork'
-import { productionProjects } from './productionWork'
-import { electronicsProjects } from './electronicsWork'
-import { webDevProjects } from './webDevWork'
 
 export const PORTFOLIO_STORAGE_KEY = 'cgsapphire_portfolio_projects'
 export const PORTFOLIO_UPDATED_EVENT = 'portfolio-projects-updated'
@@ -16,22 +12,11 @@ export const DISCIPLINE_KEYS = [
 ]
 
 export function getDefaultPortfolioMap() {
-  const normalize = (list) =>
-    list.map((item, idx) => ({
-      ...item,
-      visibility: item.visibility || (item.published === false ? 'draft' : 'published'),
-      published: item.published ?? true,
-      featured: item.featured ?? idx === 0,
-      client: item.client || '',
-      year: item.year || '2026',
-      order: item.order ?? idx + 1,
-    }))
-
   return {
-    'post-production': normalize(postProductionProjects),
-    production: normalize(productionProjects),
-    electronics: normalize(electronicsProjects),
-    'web-dev': normalize(webDevProjects),
+    'post-production': [],
+    production: [],
+    electronics: [],
+    'web-dev': [],
   }
 }
 
@@ -44,10 +29,10 @@ export function getPortfolioMap() {
     if (!raw) return defaults
     const parsed = JSON.parse(raw)
     return {
-      'post-production': parsed['post-production'] || defaults['post-production'],
-      production: parsed.production || defaults.production,
-      electronics: parsed.electronics || defaults.electronics,
-      'web-dev': parsed['web-dev'] || defaults['web-dev'],
+      'post-production': Array.isArray(parsed['post-production']) ? parsed['post-production'] : [],
+      production: Array.isArray(parsed.production) ? parsed.production : [],
+      electronics: Array.isArray(parsed.electronics) ? parsed.electronics : [],
+      'web-dev': Array.isArray(parsed['web-dev']) ? parsed['web-dev'] : [],
     }
   } catch {
     return defaults
@@ -133,38 +118,18 @@ export async function fetchPortfolioFromSupabase() {
     return { map: null, error }
   }
 
-  if (!Array.isArray(data) || data.length === 0) {
-    return { map: null, error: null }
-  }
+  const grouped = getDefaultPortfolioMap()
 
-  const defaults = getDefaultPortfolioMap()
-  const grouped = {
-    'post-production': [],
-    production: [],
-    electronics: [],
-    'web-dev': [],
-  }
-
-  for (const row of data) {
-    if (grouped[row.discipline]) {
-      grouped[row.discipline].push(rowToProject(row))
+  if (Array.isArray(data)) {
+    for (const row of data) {
+      if (grouped[row.discipline]) {
+        grouped[row.discipline].push(rowToProject(row))
+      }
     }
   }
 
-  const merged = {
-    'post-production':
-      grouped['post-production'].length > 0
-        ? grouped['post-production']
-        : defaults['post-production'],
-    production:
-      grouped.production.length > 0 ? grouped.production : defaults.production,
-    electronics:
-      grouped.electronics.length > 0 ? grouped.electronics : defaults.electronics,
-    'web-dev': grouped['web-dev'].length > 0 ? grouped['web-dev'] : defaults['web-dev'],
-  }
-
-  savePortfolioMap(merged)
-  return { map: merged, error: null }
+  savePortfolioMap(grouped)
+  return { map: grouped, error: null }
 }
 
 export async function upsertProjectInSupabase(discipline, project) {

@@ -1,15 +1,55 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
+import {
+  CONTACT_UPDATED_EVENT,
+  getContactConfig,
+  saveContactConfig,
+} from '../data/contactConfig'
+import { useSiteSettings } from '../data/siteSettingsStore'
+import { supabase } from '../lib/supabaseClient'
 
 const DISCIPLINE_LINKS = [
   { label: 'Post Production', to: '/post-production' },
   { label: 'Production', to: '/production' },
-  { label: 'Electronics', to: '/electronics' },
-  { label: 'Web Development', to: '/web-development' },
+  { label: 'Electronics', to: '/electronics', settingKey: 'showElectronics' },
+  { label: 'Web Development', to: '/web-development', settingKey: 'showWebDev' },
 ]
 
 export default function Footer() {
   const year = new Date().getFullYear()
+  const { home_content: homeContent } = useSiteSettings()
+  const [contact, setContact] = useState(() => getContactConfig())
+
+  useEffect(() => {
+    const sync = () => setContact(getContactConfig())
+    window.addEventListener(CONTACT_UPDATED_EVENT, sync)
+    window.addEventListener('storage', sync)
+
+    if (supabase) {
+      supabase
+        .from('studio_settings')
+        .select('value')
+        .eq('key', 'contact_config')
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.value) {
+            saveContactConfig(data.value)
+          }
+        })
+        .catch(() => {})
+    }
+
+    return () => {
+      window.removeEventListener(CONTACT_UPDATED_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
+  const contactEmail = contact?.email || 'cgsapphire01@gmail.com'
+  const visibleDisciplines = DISCIPLINE_LINKS.filter(
+    (item) => !item.settingKey || homeContent?.[item.settingKey] !== false
+  )
 
   return (
     <footer
@@ -46,10 +86,10 @@ export default function Footer() {
               </Link>
 
               <a
-                href="mailto:hello@cgsapphire.studio"
+                href={`mailto:${contactEmail}`}
                 className="font-mono-label text-sm text-[#D4D4D8] underline underline-offset-4 transition-colors hover:text-white"
               >
-                hello@cgsapphire.studio
+                {contactEmail}
               </a>
             </div>
           </div>
@@ -61,7 +101,7 @@ export default function Footer() {
                 Disciplines
               </h3>
               <ul className="space-y-3">
-                {DISCIPLINE_LINKS.map((item) => (
+                {visibleDisciplines.map((item) => (
                   <li key={item.to}>
                     <Link
                       to={item.to}
