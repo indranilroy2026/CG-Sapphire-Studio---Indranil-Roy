@@ -251,21 +251,65 @@ function AdminWorkspace({ user, onSignOut }) {
         }
       })
       .catch(() => {})
+  }, [])
 
-    supabase
-      .from('inquiries')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
-        if (error) {
-          setInquiriesError(error.message)
-          return
+  const fetchInquiries = async () => {
+    if (!supabase) return
+    try {
+      const { data, error } = await supabase
+        .from('inquiries')
+        .select('*')
+        .order('created_at', { ascending: false })
+      if (error) {
+        setInquiriesError(error.message)
+        return
+      }
+      setInquiriesError('')
+      if (Array.isArray(data)) {
+        setInquiries(data)
+      }
+    } catch {
+      // ignore transient network errors during background poll
+    }
+  }
+
+  useEffect(() => {
+    if (!supabase) return
+
+    fetchInquiries()
+
+    const channel = supabase
+      .channel('admin-inquiries-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'inquiries' },
+        () => {
+          fetchInquiries()
         }
-        if (Array.isArray(data)) {
-          setInquiries(data)
-        }
-      })
-      .catch(() => {})
+      )
+      .subscribe()
+
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) {
+        fetchInquiries()
+      }
+    }, 15000)
+
+    const handleFocusOrVisible = () => {
+      if (!document.hidden) {
+        fetchInquiries()
+      }
+    }
+
+    window.addEventListener('focus', handleFocusOrVisible)
+    document.addEventListener('visibilitychange', handleFocusOrVisible)
+
+    return () => {
+      window.clearInterval(intervalId)
+      window.removeEventListener('focus', handleFocusOrVisible)
+      document.removeEventListener('visibilitychange', handleFocusOrVisible)
+      supabase.removeChannel(channel)
+    }
   }, [])
 
   const loadMediaFolder = async (folderPath = mediaFolder) => {
