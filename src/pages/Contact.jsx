@@ -414,7 +414,7 @@ export default function Contact() {
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="rounded-xl border border-[#111114]/10 bg-white p-6 sm:p-8"
+                className="rounded-xl border border-[#E5C97B]/50 bg-[#FBF3D5] p-6 sm:p-8"
               >
                 <p className="font-mono-label text-xs tracking-[0.2em] text-[#785308] uppercase">
                   INQUIRY RECEIVED
@@ -432,7 +432,7 @@ export default function Contact() {
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="cursor-pointer rounded-full bg-[#FFE7A0] px-6 py-2.5 text-sm font-medium text-[#111114] shadow-[0_4px_14px_rgba(217,165,58,0.28)] transition-colors hover:bg-[#FFECB5]"
+                    className="cursor-pointer rounded-full border border-[#111114]/15 bg-white px-6 py-2.5 text-sm font-medium text-[#111114] shadow-xs transition-colors hover:bg-[#FAF8F4]"
                   >
                     Send Another Inquiry
                   </button>
