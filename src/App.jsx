@@ -41,6 +41,19 @@ function upsertMetaTag(name, content) {
   }
 }
 
+function upsertCanonicalLink(href) {
+  if (!href || typeof document === 'undefined') return
+  let link = document.querySelector('link[rel="canonical"]')
+  if (link) {
+    link.setAttribute('href', href)
+  } else {
+    link = document.createElement('link')
+    link.rel = 'canonical'
+    link.href = href
+    document.head.appendChild(link)
+  }
+}
+
 function SiteHeadSync() {
   const { pathname } = useLocation()
   const settings = useSiteSettings()
@@ -48,6 +61,13 @@ function SiteHeadSync() {
   useEffect(() => {
     const isAdmin = pathname.startsWith('/admin')
     upsertMetaTag('robots', isAdmin ? 'noindex, nofollow' : 'index, follow')
+
+    if (!isAdmin && typeof window !== 'undefined') {
+      const origin = window.location.origin || 'https://cg-sapphire-studio.vercel.app'
+      const canonicalPath =
+        pathname === '/cv' ? '/cv-documents' : pathname === '/web-dev' ? '/web-development' : pathname
+      upsertCanonicalLink(`${origin}${canonicalPath}`)
+    }
 
     if (isAdmin) {
       document.title = 'Admin — CG Sapphire Studio'
