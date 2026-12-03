@@ -115,3 +115,4 @@ export function validateInquiryPayload({ name = '', email = '', message = '', we
 
   return { ok: true, isBot: false, error: '' }
 }
+

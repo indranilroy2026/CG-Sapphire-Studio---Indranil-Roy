@@ -25,6 +25,7 @@ export default function Contact() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitStatus, setSubmitStatus] = useState('') // 'saved' | 'prepared' | ''
+  const [emailNotice, setEmailNotice] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [copied, setCopied] = useState(false)
   const [copiedWhatsapp, setCopiedWhatsapp] = useState(false)
@@ -107,6 +108,7 @@ export default function Contact() {
     }
 
     setError('')
+    setEmailNotice('')
     setSubmitting(true)
 
     const inquiryPayload = {
@@ -162,6 +164,9 @@ export default function Contact() {
             return
           }
           handledByApi = true
+          if (data?.emailWarning) {
+            setEmailNotice(data.emailWarning)
+          }
           try {
             window.localStorage.setItem('cgsapphire_inquiry_last_sent', String(Date.now()))
           } catch {
@@ -216,15 +221,10 @@ export default function Contact() {
     setBudget('')
     setMessage('')
     setError('')
+    setEmailNotice('')
     setSubmitStatus('')
     setSubmitted(false)
   }
-
-  const mailtoHref = `mailto:${contactConfig.email}?subject=${encodeURIComponent(
-    `Project Inquiry — ${selectedDisciplines.join(', ') || 'CG Sapphire Studio'}`
-  )}&body=${encodeURIComponent(
-    `Name: ${name}\nEmail: ${email}\nDisciplines: ${selectedDisciplines.join(', ') || 'Not specified'}\nTimeline: ${timeline || 'Not specified'}\nBudget: ${budget || 'Not specified'}\n\n${message}`
-  )}`
 
   const dotClass =
     STATUS_DOT[contactConfig.availability.status] || STATUS_DOT.available
@@ -420,30 +420,28 @@ export default function Contact() {
                 className="rounded-xl border border-[#111114]/12 bg-[#FFF6DD] p-6 sm:p-8"
               >
                 <p className="font-mono-label text-xs tracking-[0.2em] text-[#785308] uppercase">
-                  {submitStatus === 'saved' ? 'INQUIRY RECEIVED' : 'INQUIRY PREPARED'}
+                  INQUIRY RECEIVED
                 </p>
                 <h2 className="font-editorial mt-2 text-3xl font-medium text-[#111114]">
                   Thank you, {name.trim()}.
                 </h2>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#3F3F46] md:text-base">
                   {submitStatus === 'saved'
-                    ? `Your inquiry has been saved and sent to CG Sapphire Studio. ${contactConfig.responseTime || 'We typically reply within 24–48 hrs'}. You can also send a copy via your email client below.`
-                    : 'Your project details are ready. Send them directly through your email client below, or submit another brief.'}
+                    ? `Your inquiry has been received by CG Sapphire Studio. ${contactConfig.responseTime || 'We typically reply within 24–48 hrs'}.`
+                    : `Your inquiry has been recorded. ${contactConfig.responseTime || 'We typically reply within 24–48 hrs'}.`}
                 </p>
 
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <a
-                    href={mailtoHref}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#FFE7A0] px-6 py-2.5 text-sm font-medium text-[#111114] shadow-[0_4px_14px_rgba(217,165,58,0.28)] transition-colors hover:bg-[#FFECB5]"
-                  >
-                    <Mail className="h-4 w-4" />
-                    <span>Open in Email Client</span>
-                  </a>
+                {emailNotice && (
+                  <p className="mt-3 rounded-lg border border-[#B45309]/25 bg-[#FFFBEB] px-3.5 py-2 text-xs text-[#92400E]">
+                    {emailNotice}
+                  </p>
+                )}
 
+                <div className="mt-6 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="cursor-pointer rounded-full border border-[#111114]/15 bg-[#F5F2EB] px-5 py-2.5 text-sm text-[#111114] transition-colors hover:bg-[#FFECB5]"
+                    className="cursor-pointer rounded-full bg-[#FFE7A0] px-6 py-2.5 text-sm font-medium text-[#111114] shadow-[0_4px_14px_rgba(217,165,58,0.28)] transition-colors hover:bg-[#FFECB5]"
                   >
                     Send Another Inquiry
                   </button>

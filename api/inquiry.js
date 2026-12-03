@@ -124,13 +124,17 @@ export default async function handler(req, res) {
   }
 
   const resendApiKey = process.env.RESEND_API_KEY
-  const companyFromEmail = process.env.COMPANY_FROM_EMAIL
+  const companyFromEmail =
+    process.env.COMPANY_FROM_EMAIL || 'CG Sapphire Studio <onboarding@resend.dev>'
   const notifyEmail = process.env.INQUIRY_NOTIFY_EMAIL || 'cgsapphire01@gmail.com'
 
   let emailSent = false
   let emailWarning = ''
 
-  if (resendApiKey && companyFromEmail) {
+  if (!resendApiKey) {
+    emailWarning =
+      'Saved to studio database, but email notification is not configured yet (RESEND_API_KEY missing on server).'
+  } else {
     try {
       const textBody = [
         `New Project Inquiry — CG Sapphire Studio`,
@@ -193,3 +197,4 @@ export default async function handler(req, res) {
     emailWarning,
   })
 }
+
