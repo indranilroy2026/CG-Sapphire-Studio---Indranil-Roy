@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Play } from 'lucide-react'
+import {
+  extractYouTubeId,
+  getVideoEmbedInfo,
+  getYouTubeThumbnailUrl,
+} from '../lib/mediaUtils'
 
 export default function PortfolioCard({ project, basePath }) {
   const [isHovered, setIsHovered] = useState(false)
@@ -8,34 +13,55 @@ export default function PortfolioCard({ project, basePath }) {
   const videoRef = useRef(null)
 
   const highlight = project.hoverHighlight
-  const hasPreviewVideo = Boolean(highlight?.enabled && highlight?.previewVideoUrl)
+  const rawVideoUrl =
+    project.videoUrl ||
+    project.video ||
+    project.previewVideo ||
+    highlight?.previewVideoUrl ||
+    ''
+  const embed = getVideoEmbedInfo(rawVideoUrl)
+  const isDirectVideo = embed.kind === 'video' && Boolean(embed.src)
+  const ytId = !isDirectVideo ? extractYouTubeId(rawVideoUrl) : null
+  const hasHoverPlayback = isDirectVideo || Boolean(ytId)
+  const thumbUrl =
+    project.thumbnailUrl ||
+    project.thumbnail ||
+    (ytId ? getYouTubeThumbnailUrl(rawVideoUrl) : '')
 
   useEffect(() => {
     const video = videoRef.current
-    if (!video || !hasPreviewVideo) return
+    if (!video || !isDirectVideo) return
 
-    const start = highlight.startSeconds ?? 0
-    const end = highlight.endSeconds ?? start + 5
+    const start = highlight?.startSeconds ?? 0
+    const end = highlight?.endSeconds ?? start + 6
 
     const handleTimeUpdate = () => {
-      if (video.currentTime >= end) {
+      if (end > start && video.currentTime >= end) {
         video.currentTime = start
       }
     }
 
     if (isHovered) {
-      video.currentTime = start
+      try {
+        video.currentTime = start
+      } catch {
+        // ignore if metadata not loaded yet
+      }
       video.play().catch(() => {})
       video.addEventListener('timeupdate', handleTimeUpdate)
     } else {
       video.pause()
-      video.currentTime = start
+      try {
+        video.currentTime = start
+      } catch {
+        // ignore if metadata not loaded yet
+      }
     }
 
     return () => {
       video.removeEventListener('timeupdate', handleTimeUpdate)
     }
-  }, [isHovered, hasPreviewVideo, highlight?.startSeconds, highlight?.endSeconds])
+  }, [isHovered, isDirectVideo, highlight?.startSeconds, highlight?.endSeconds])
 
   const softwareList = project.cardBadges?.slice(0, 3).join(', ')
 
@@ -44,18 +70,20 @@ export default function PortfolioCard({ project, basePath }) {
       to={`${basePath}/${project.slug}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsHovered(true)}
+      onBlur={() => setIsHovered(false)}
       className="group block"
     >
       {/* 16:9 Widescreen Frame */}
       <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-[#141418] shadow-sm">
-        {project.thumbnailUrl && !imgFailed ? (
+        {thumbUrl && !imgFailed ? (
           <img
-            src={project.thumbnailUrl}
+            src={thumbUrl}
             alt={project.title}
             loading="lazy"
             decoding="async"
             onError={() => setImgFailed(true)}
-            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+            className="block h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
           />
         ) : (
           <div
@@ -68,25 +96,37 @@ export default function PortfolioCard({ project, basePath }) {
           />
         )}
 
-        {/* Hover Highlight Video Preview */}
-        {hasPreviewVideo && (
+        {/* Direct Video Hover Preview */}
+        {isDirectVideo && (
           <video
             ref={videoRef}
-            src={highlight.previewVideoUrl}
+            src={embed.src}
+            poster={thumbUrl || undefined}
             muted
+            loop
             playsInline
             preload="metadata"
-            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
+            className={`pointer-events-none absolute inset-0 block h-full w-full object-cover transition-opacity duration-300 ${
               isHovered ? 'opacity-100' : 'opacity-0'
             }`}
           />
         )}
 
-        {/* Subtle Play Indicator on Hover */}
+        {/* YouTube Hover Preview */}
+        {!isDirectVideo && ytId && isHovered && (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&loop=1&playlist=${ytId}`}
+            title={`${project.title} preview`}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            className="pointer-events-none absolute inset-0 block h-full w-full scale-100 border-0"
+          />
+        )}
+
+        {/* Subtle Play Indicator (hidden while hover video plays) */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${
-            isHovered ? 'opacity-100' : 'opacity-0'
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${
+            isHovered && !hasHoverPlayback ? 'opacity-100' : 'opacity-0'
           }`}
         >
           <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[#FFE7A0]/50 bg-[#111114]/75 text-[#FFE7A0] backdrop-blur-xs">
@@ -95,7 +135,11 @@ export default function PortfolioCard({ project, basePath }) {
         </div>
 
         {/* Bottom-Right Duration Pill */}
-        <span className="font-mono-label absolute right-3 bottom-3 z-10 rounded bg-[#111114]/80 px-2 py-0.5 text-[11px] font-medium tracking-[0.08em] text-[#F5F2EB] backdrop-blur-xs">
+        <span
+          className={`font-mono-label absolute right-3 bottom-3 z-10 rounded bg-[#111114]/80 px-2 py-0.5 text-[11px] font-medium tracking-[0.08em] text-[#F5F2EB] backdrop-blur-xs transition-opacity duration-200 ${
+            isHovered && hasHoverPlayback ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
           {project.duration}
         </span>
       </div>
