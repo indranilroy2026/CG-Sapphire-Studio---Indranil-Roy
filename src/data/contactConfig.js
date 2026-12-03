@@ -26,6 +26,18 @@ export const contactConfig = {
       handle: '@indranilroy2021',
       url: 'https://instagram.com/indranilroy2021',
     },
+    {
+      id: 'instagram-studio',
+      label: 'Instagram',
+      handle: '@cg.sapphire',
+      url: 'https://www.instagram.com/cg.sapphire',
+    },
+    {
+      id: 'linkedin',
+      label: 'LinkedIn',
+      handle: 'CG Sapphire Studio',
+      url: 'https://www.linkedin.com/company/cg-sapphire-studio',
+    },
   ],
   disciplines: [
     'Post Production',
@@ -55,12 +67,19 @@ export function getContactConfig() {
     const raw = window.localStorage.getItem(CONTACT_STORAGE_KEY)
     if (!raw) return contactConfig
     const parsed = JSON.parse(raw)
+    let socials = Array.isArray(parsed.socials) ? parsed.socials : contactConfig.socials
+    if (socials.length === 1 && socials[0]?.id === 'instagram') {
+      socials = [
+        ...socials,
+        ...contactConfig.socials.filter((s) => s.id !== 'instagram'),
+      ]
+    }
     return {
       ...contactConfig,
       ...parsed,
       whatsapp: { ...contactConfig.whatsapp, ...(parsed.whatsapp || {}) },
       availability: { ...contactConfig.availability, ...(parsed.availability || {}) },
-      socials: Array.isArray(parsed.socials) ? parsed.socials : contactConfig.socials,
+      socials,
     }
   } catch {
     return contactConfig

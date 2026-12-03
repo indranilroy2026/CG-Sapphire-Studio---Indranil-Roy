@@ -2622,6 +2622,100 @@ create policy "Admin manage inquiries" on public.inquiries for all to authentica
                   </div>
                 </div>
 
+                <div className="space-y-3 border-t border-[#111114]/10 pt-5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono-label text-xs text-[#785308] uppercase">
+                      Social Links
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setContactForm((prev) => ({
+                          ...prev,
+                          socials: [
+                            ...(prev.socials || []),
+                            {
+                              id: `social-${Date.now()}`,
+                              label: 'Instagram',
+                              handle: '@',
+                              url: 'https://',
+                            },
+                          ],
+                        }))
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#111114]/15 bg-[#FFF6DD] px-3 py-1 text-[11px] font-medium hover:bg-[#FFE7A0]"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>Add Social</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {(contactForm.socials || []).map((soc, idx) => (
+                      <div
+                        key={soc.id || idx}
+                        className="grid grid-cols-1 gap-2 rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/60 p-3 sm:grid-cols-12"
+                      >
+                        <input
+                          type="text"
+                          value={soc.label || ''}
+                          onChange={(e) =>
+                            setContactForm((prev) => ({
+                              ...prev,
+                              socials: prev.socials.map((s, i) =>
+                                i === idx ? { ...s, label: e.target.value } : s
+                              ),
+                            }))
+                          }
+                          placeholder="Label (e.g. LinkedIn)"
+                          className="border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none sm:col-span-3"
+                        />
+                        <input
+                          type="text"
+                          value={soc.handle || ''}
+                          onChange={(e) =>
+                            setContactForm((prev) => ({
+                              ...prev,
+                              socials: prev.socials.map((s, i) =>
+                                i === idx ? { ...s, handle: e.target.value } : s
+                              ),
+                            }))
+                          }
+                          placeholder="Handle (e.g. @cg.sapphire)"
+                          className="border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none sm:col-span-4"
+                        />
+                        <input
+                          type="url"
+                          value={soc.url || ''}
+                          onChange={(e) =>
+                            setContactForm((prev) => ({
+                              ...prev,
+                              socials: prev.socials.map((s, i) =>
+                                i === idx ? { ...s, url: e.target.value } : s
+                              ),
+                            }))
+                          }
+                          placeholder="https://..."
+                          className="border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none sm:col-span-4"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setContactForm((prev) => ({
+                              ...prev,
+                              socials: prev.socials.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="inline-flex cursor-pointer items-center justify-center rounded p-1 text-[#991B1B] hover:bg-[#FEE2E2] sm:col-span-1"
+                          title="Remove social link"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 <button
                   type="submit"
                   className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#FFE7A0] px-6 py-2.5 text-sm font-medium hover:bg-[#FFECB5]"
