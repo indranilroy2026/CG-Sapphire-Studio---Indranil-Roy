@@ -82,7 +82,7 @@ function FeaturedProjectCard({ project, idx, route }) {
       className="group block"
     >
       {/* Dark Cinematic Frame */}
-      <div className="relative aspect-[16/10] w-full overflow-hidden border border-black/10 bg-[#141418]">
+      <div className="relative aspect-video w-full overflow-hidden border border-black/10 bg-[#141418]">
         {thumbUrl && !imgFailed ? (
           <img
             src={thumbUrl}
@@ -90,7 +90,7 @@ function FeaturedProjectCard({ project, idx, route }) {
             loading="lazy"
             decoding="async"
             onError={() => setImgFailed(true)}
-            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+            className="absolute inset-0 h-full w-full scale-[1.02] object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.05]"
           />
         ) : (
           <div
@@ -112,7 +112,7 @@ function FeaturedProjectCard({ project, idx, route }) {
             loop
             playsInline
             preload="metadata"
-            className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
+            className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300 ${
               hovered ? 'opacity-100' : 'opacity-0'
             }`}
           />
@@ -123,7 +123,7 @@ function FeaturedProjectCard({ project, idx, route }) {
             src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${ytId}`}
             title={`${project.title} preview`}
             allow="autoplay; encrypted-media; picture-in-picture"
-            className="pointer-events-none absolute inset-0 h-full w-full border-0"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-[1.02] border-0"
           />
         )}
 
