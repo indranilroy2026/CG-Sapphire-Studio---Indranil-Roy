@@ -208,7 +208,7 @@ export default function Hero() {
 
       {/* LAYER 3: Typography & CTA Block (z-20) */}
       <div
-        className="hero-text-container relative z-20 w-full"
+        className="hero-text-container relative z-20 w-full md:z-10"
         style={{
           '--text-pt-mobile': HERO_TEXT.mobile.paddingTop,
           '--text-pl-mobile': HERO_TEXT.mobile.paddingLeft,
@@ -288,15 +288,15 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* LAYER 2: Foreground Cutout Portrait (z-10) */}
-      <div className="pointer-events-none relative z-10 flex w-full flex-1 items-end justify-center select-none lg:landscape:static lg:landscape:w-auto lg:landscape:flex-none">
+      {/* LAYER 2: Foreground Cutout Portrait (z-10 mobile, z-20 desktop) */}
+      <div className="pointer-events-none relative z-10 flex w-full flex-1 items-end justify-center select-none md:z-20 lg:landscape:static lg:landscape:w-auto lg:landscape:flex-none">
         {customHeroLandscapeImageUrl && (
           <img
             src={customHeroLandscapeImageUrl}
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
-            className="hero-portrait-mask hero-portrait-responsive hidden drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:landscape:block"
+            className="hero-portrait-mask hero-portrait-responsive hidden drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 md:landscape:block"
             style={{
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
               '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
@@ -325,7 +325,7 @@ export default function Hero() {
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
-            className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
+            className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
               customHeroLandscapeImageUrl ? 'md:landscape:hidden' : ''
             }`}
             style={{
@@ -370,7 +370,7 @@ export default function Hero() {
               alt="Indranil Roy"
               fetchPriority="high"
               decoding="sync"
-              className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]!"
+              className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]!"
               style={{
                 '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
                 '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
