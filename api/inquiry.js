@@ -137,6 +137,7 @@ export default async function handler(req, res) {
   if (!resendApiKey) {
     emailWarning =
       'Saved to studio database, but email notification is not configured yet (RESEND_API_KEY missing on server).'
+    console.warn('[api/inquiry]', emailWarning)
   } else {
     try {
       const textBody = [

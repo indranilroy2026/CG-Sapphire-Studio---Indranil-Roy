@@ -25,7 +25,6 @@ export default function Contact() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitStatus, setSubmitStatus] = useState('') // 'saved' | 'prepared' | ''
-  const [emailNotice, setEmailNotice] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [copied, setCopied] = useState(false)
   const [copiedWhatsapp, setCopiedWhatsapp] = useState(false)
@@ -108,7 +107,6 @@ export default function Contact() {
     }
 
     setError('')
-    setEmailNotice('')
     setSubmitting(true)
 
     const inquiryPayload = {
@@ -165,7 +163,7 @@ export default function Contact() {
           }
           handledByApi = true
           if (data?.emailWarning) {
-            setEmailNotice(data.emailWarning)
+            console.warn('[inquiry]', data.emailWarning)
           }
           try {
             window.localStorage.setItem('cgsapphire_inquiry_last_sent', String(Date.now()))
@@ -221,7 +219,6 @@ export default function Contact() {
     setBudget('')
     setMessage('')
     setError('')
-    setEmailNotice('')
     setSubmitStatus('')
     setSubmitted(false)
   }
@@ -427,15 +424,9 @@ export default function Contact() {
                 </h2>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#3F3F46] md:text-base">
                   {submitStatus === 'saved'
-                    ? `Your inquiry has been received by CG Sapphire Studio. ${contactConfig.responseTime || 'We typically reply within 24–48 hrs'}.`
-                    : `Your inquiry has been recorded. ${contactConfig.responseTime || 'We typically reply within 24–48 hrs'}.`}
+                    ? `Your inquiry has been received by CG Sapphire Studio. ${contactConfig.responseTime || 'Typically replies within 24–48 hrs'}.`
+                    : `Your inquiry has been recorded. ${contactConfig.responseTime || 'Typically replies within 24–48 hrs'}.`}
                 </p>
-
-                {emailNotice && (
-                  <p className="mt-3 rounded-lg border border-[#B45309]/25 bg-[#FFFBEB] px-3.5 py-2 text-xs text-[#92400E]">
-                    {emailNotice}
-                  </p>
-                )}
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   <button
