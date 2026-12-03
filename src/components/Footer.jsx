@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import {
   CONTACT_UPDATED_EVENT,
@@ -18,7 +18,22 @@ const DISCIPLINE_LINKS = [
 
 export default function Footer() {
   const year = new Date().getFullYear()
+  const location = useLocation()
+  const navigate = useNavigate()
   const { home_content: homeContent } = useSiteSettings()
+
+  const handleSectionClick = (e, targetId) => {
+    e.preventDefault()
+    if (location.pathname === '/') {
+      const el = document.getElementById(targetId)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' })
+      }
+      window.history.replaceState(null, '', `/#${targetId}`)
+    } else {
+      navigate(`/#${targetId}`)
+    }
+  }
   const [contact, setContact] = useState(() => getContactConfig())
 
   useEffect(() => {
@@ -121,7 +136,8 @@ export default function Footer() {
               <ul className="space-y-3">
                 <li>
                   <a
-                    href="#about"
+                    href="/#about"
+                    onClick={(e) => handleSectionClick(e, 'about')}
                     className="text-sm text-[#D4D4D8] transition-colors hover:text-white"
                   >
                     About
@@ -129,7 +145,8 @@ export default function Footer() {
                 </li>
                 <li>
                   <a
-                    href="#work"
+                    href="/#selected-work"
+                    onClick={(e) => handleSectionClick(e, 'selected-work')}
                     className="text-sm text-[#D4D4D8] transition-colors hover:text-white"
                   >
                     Selected Work

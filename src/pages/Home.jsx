@@ -20,6 +20,18 @@ export default function Home({ openCvOnMount = false }) {
     }
   }, [openCvOnMount, location.pathname])
 
+  useEffect(() => {
+    if (!location.hash) return
+    const targetId = location.hash.replace(/^#/, '')
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(targetId)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' })
+      }
+    }, 60)
+    return () => window.clearTimeout(timer)
+  }, [location.hash])
+
   const handleCloseCv = () => {
     setCvModalOpen(false)
     if (location.pathname === '/cv-documents' || location.pathname === '/cv') {

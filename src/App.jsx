@@ -17,12 +17,12 @@ import { usePortfolioProjects } from './data/portfolioStore'
 import { useSiteSettings } from './data/siteSettingsStore'
 
 function ScrollToTop() {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
 
   useEffect(() => {
-    if (pathname === '/cv-documents' || pathname === '/cv') return
+    if (pathname === '/cv-documents' || pathname === '/cv' || hash) return
     window.scrollTo(0, 0)
-  }, [pathname])
+  }, [pathname, hash])
 
   return null
 }

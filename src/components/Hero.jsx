@@ -98,7 +98,7 @@ export default function Hero() {
   const customHeroBgImageUrl = homeContent?.heroBgImageUrl || ''
 
   const handleExploreClick = () => {
-    const workEl = document.getElementById('work')
+    const workEl = document.getElementById('selected-work')
     if (workEl) {
       workEl.scrollIntoView({ behavior: 'smooth' })
     }

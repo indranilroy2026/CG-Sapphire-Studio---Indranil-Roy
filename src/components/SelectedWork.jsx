@@ -154,9 +154,9 @@ export default function SelectedWork() {
 
   return (
     <section
-      id="work"
+      id="selected-work"
       aria-label="Selected Work"
-      className="border-t border-black/10 bg-[#F5F2EB] py-24 text-[#111114] md:py-32"
+      className="scroll-mt-24 border-t border-black/10 bg-[#F5F2EB] py-24 text-[#111114] md:py-32"
     >
       <div className="mx-auto max-w-[1440px] px-6 md:px-14">
         {/* Section Header */}
