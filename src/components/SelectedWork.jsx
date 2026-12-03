@@ -120,14 +120,18 @@ function FeaturedProjectCard({ project, idx, route }) {
 
         {!isDirectVideo && ytId && hovered && (
           <iframe
-            src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${ytId}`}
+            src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&loop=1&playlist=${ytId}`}
             title={`${project.title} preview`}
             allow="autoplay; encrypted-media; picture-in-picture"
-            className="pointer-events-none absolute inset-0 block h-full w-full scale-[1.04] object-cover border-0"
+            className="pointer-events-none absolute inset-0 block h-full w-full scale-[1.38] border-0"
           />
         )}
 
-        <div className="relative z-10 flex items-center justify-between p-4 md:p-5">
+        <div
+          className={`relative z-10 flex items-center justify-between p-4 transition-opacity duration-200 md:p-5 ${
+            hovered && (isDirectVideo || ytId) ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
           <span className="font-mono-label text-xs tracking-[0.18em] text-[#F5F2EB]/60">
             {String(idx + 1).padStart(2, '0')}
           </span>
