@@ -123,7 +123,7 @@ function FeaturedProjectCard({ project, idx, route }) {
             src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&loop=1&playlist=${ytId}`}
             title={`${project.title} preview`}
             allow="autoplay; encrypted-media; picture-in-picture"
-            className="pointer-events-none absolute inset-0 block h-full w-full scale-[1.38] border-0"
+            className="pointer-events-none absolute inset-0 block h-full w-full scale-100 border-0"
           />
         )}
 
