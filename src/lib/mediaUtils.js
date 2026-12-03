@@ -165,3 +165,164 @@ export async function optimizeImageForUpload(
   }
 }
 
+export function formatFileSize(bytes = 0) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`
+  const kb = bytes / 1024
+  if (kb < 1024) return `${kb.toFixed(1)} KB`
+  return `${(kb / 1024).toFixed(2)} MB`
+}
+
+export async function optimizeVideoForUpload(file, { onProgress } = {}) {
+  if (!file || !file.type?.startsWith('video/')) {
+    return { file, optimized: false, note: '' }
+  }
+
+  try {
+    onProgress?.('Loading browser video encoder...')
+    const ffmpegPkg = '@ffmpeg/ffmpeg'
+    const mod = await import(/* @vite-ignore */ ffmpegPkg).catch(() => null)
+    if (!mod?.FFmpeg) {
+      return {
+        file,
+        optimized: false,
+        note: 'Browser video encoder unavailable — uploaded original video.',
+      }
+    }
+
+    const { FFmpeg } = mod
+    const ffmpeg = new FFmpeg()
+    ffmpeg.on('progress', ({ progress }) => {
+      if (typeof progress === 'number') {
+        onProgress?.(`Optimising video (${Math.round(progress * 100)}%)...`)
+      }
+    })
+
+    await ffmpeg.load()
+    const inputName = `input-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+    const outputName = `${file.name.replace(/\.[^.]+$/, '')}-optimised.mp4`
+    const buffer = new Uint8Array(await file.arrayBuffer())
+    await ffmpeg.writeFile(inputName, buffer)
+
+    await ffmpeg.exec([
+      '-i',
+      inputName,
+      '-c:v',
+      'libx264',
+      '-crf',
+      '24',
+      '-preset',
+      'veryfast',
+      '-vf',
+      "scale='min(1920,iw)':-2",
+      '-movflags',
+      '+faststart',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      outputName,
+    ])
+
+    const outData = await ffmpeg.readFile(outputName)
+    const blob = new Blob([outData.buffer], { type: 'video/mp4' })
+    if (blob.size >= file.size) {
+      return {
+        file,
+        optimized: false,
+        note: `Original kept (${formatFileSize(file.size)}) — already compact.`,
+      }
+    }
+
+    const optimisedFile = new File([blob], outputName, {
+      type: 'video/mp4',
+      lastModified: Date.now(),
+    })
+    return {
+      file: optimisedFile,
+      optimized: true,
+      note: '',
+    }
+  } catch {
+    return {
+      file,
+      optimized: false,
+      note: 'Video auto-optimise skipped — uploaded original video.',
+    }
+  }
+}
+
+export async function optimizeMediaForUpload(
+  file,
+  {
+    autoOptimiseImage = true,
+    autoOptimiseVideo = false,
+    maxWidth = 1600,
+    quality = 0.84,
+    onProgress,
+  } = {}
+) {
+  if (!file) {
+    return {
+      file,
+      originalSize: 0,
+      finalSize: 0,
+      optimized: false,
+      statusText: '',
+    }
+  }
+
+  const originalSize = file.size
+  const isImage = file.type?.startsWith('image/')
+  const isVideo = file.type?.startsWith('video/')
+  const isUntouchedImage =
+    file.type === 'image/gif' || file.type === 'image/svg+xml'
+
+  if (isImage && !isUntouchedImage && autoOptimiseImage) {
+    onProgress?.(`Optimising image (${formatFileSize(originalSize)})...`)
+    const prepared = await optimizeImageForUpload(file, { maxWidth, quality })
+    const finalSize = prepared.size
+    const optimized = prepared !== file && finalSize < originalSize
+    const savedPct =
+      optimized && originalSize > 0
+        ? Math.round(((originalSize - finalSize) / originalSize) * 100)
+        : 0
+
+    return {
+      file: prepared,
+      originalSize,
+      finalSize,
+      optimized,
+      statusText: optimized
+        ? `Optimised: ${formatFileSize(originalSize)} → ${formatFileSize(finalSize)} (${savedPct}% saved)`
+        : `Ready: ${formatFileSize(finalSize)}`,
+    }
+  }
+
+  if (isVideo && autoOptimiseVideo) {
+    const res = await optimizeVideoForUpload(file, { onProgress })
+    const finalSize = res.file.size
+    const savedPct =
+      res.optimized && originalSize > 0
+        ? Math.round(((originalSize - finalSize) / originalSize) * 100)
+        : 0
+
+    return {
+      file: res.file,
+      originalSize,
+      finalSize,
+      optimized: res.optimized,
+      statusText: res.optimized
+        ? `Optimised MP4: ${formatFileSize(originalSize)} → ${formatFileSize(finalSize)} (${savedPct}% saved)`
+        : res.note || `Ready: ${formatFileSize(finalSize)}`,
+    }
+  }
+
+  return {
+    file,
+    originalSize,
+    finalSize: originalSize,
+    optimized: false,
+    statusText: `Original: ${formatFileSize(originalSize)}`,
+  }
+}
+

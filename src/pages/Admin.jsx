@@ -34,6 +34,7 @@ import {
 } from 'lucide-react'
 import AdminAuthGate from '../components/AdminAuthGate'
 import AdminProjectEditor from '../components/AdminProjectEditor'
+import UploadDropzone from '../components/UploadDropzone'
 import { getContactConfig, saveContactConfig } from '../data/contactConfig'
 import { getCvDocuments, saveCvDocuments } from '../data/cvDocuments'
 import {
@@ -51,7 +52,7 @@ import {
   saveSiteSettings,
 } from '../data/siteSettingsStore'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
-import { optimizeImageForUpload } from '../lib/mediaUtils'
+import { optimizeMediaForUpload } from '../lib/mediaUtils'
 
 const SIDEBAR_GROUPS = [
   {
@@ -158,6 +159,9 @@ function AdminWorkspace({ user, onSignOut }) {
   const [confirmDeletePath, setConfirmDeletePath] = useState('')
   const [deletingMediaPath, setDeletingMediaPath] = useState('')
   const [uploadingMedia, setUploadingMedia] = useState(false)
+  const [autoOptimiseImages, setAutoOptimiseImages] = useState(true)
+  const [autoOptimiseVideos, setAutoOptimiseVideos] = useState(false)
+  const [optimiseStatus, setOptimiseStatus] = useState('')
 
   // CV Upload State
   const [uploadingPdf, setUploadingPdf] = useState(false)
@@ -472,23 +476,36 @@ function AdminWorkspace({ user, onSignOut }) {
   }
 
   const handleUploadAsset = async (
-    e,
+    fileOrEvent,
     folder = 'library',
     { maxWidth = 1600, quality = 0.84 } = {}
   ) => {
-    const file = e.target.files?.[0]
+    const isEvent = Boolean(fileOrEvent?.target)
+    const file = isEvent ? fileOrEvent.target.files?.[0] : fileOrEvent
     if (!file) return ''
     if (!supabase) {
       flashStatus('Supabase is not configured. Check .env.')
-      e.target.value = ''
+      if (isEvent) fileOrEvent.target.value = ''
       return ''
     }
 
     setUploadingMedia(true)
     setMediaError('')
+    setOptimiseStatus('')
     let url = ''
 
-    const preparedFile = await optimizeImageForUpload(file, { maxWidth, quality })
+    const result = await optimizeMediaForUpload(file, {
+      autoOptimiseImage: autoOptimiseImages,
+      autoOptimiseVideo: autoOptimiseVideos,
+      maxWidth,
+      quality,
+      onProgress: (msg) => setOptimiseStatus(msg),
+    })
+    const preparedFile = result.file
+    if (result.statusText) {
+      setOptimiseStatus(result.statusText)
+    }
+
     const safeName = `${folder}/${Date.now()}-${preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
     const { error } = await supabase.storage.from('studio-media').upload(safeName, preparedFile, {
       upsert: true,
@@ -505,12 +522,16 @@ function AdminWorkspace({ user, onSignOut }) {
       url = data?.publicUrl || ''
       if (url) {
         await loadMediaFolder(mediaFolder)
-        flashStatus('Asset uploaded to studio-media.')
+        flashStatus(
+          result.statusText
+            ? `Uploaded to studio-media (${result.statusText}).`
+            : 'Asset uploaded to studio-media.'
+        )
       }
     }
 
     setUploadingMedia(false)
-    e.target.value = ''
+    if (isEvent) fileOrEvent.target.value = ''
     return url
   }
 
@@ -534,13 +555,14 @@ function AdminWorkspace({ user, onSignOut }) {
     if (msg) flashStatus(msg)
   }
 
-  const handleUploadCvPdf = async (e) => {
-    const file = e.target.files?.[0]
+  const handleUploadCvPdf = async (fileOrEvent) => {
+    const isEvent = Boolean(fileOrEvent?.target)
+    const file = isEvent ? fileOrEvent.target.files?.[0] : fileOrEvent
     if (!file) return
     setUploadError('')
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       setUploadError('Please choose a valid .pdf file.')
-      e.target.value = ''
+      if (isEvent) fileOrEvent.target.value = ''
       return
     }
     setUploadingPdf(true)
@@ -895,27 +917,26 @@ function AdminWorkspace({ user, onSignOut }) {
                 {/* Logo & Favicon */}
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <label className="font-mono-label text-xs tracking-[0.16em] text-[#785308] uppercase">
                         Studio Logo URL
                       </label>
-                      <label className="cursor-pointer rounded-full bg-[#FFE7A0] px-3 py-1 text-[11px] font-medium">
-                        Upload
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={async (e) => {
-                            const url = await handleUploadAsset(e, 'identity')
-                            if (url) {
-                              setSiteSettings((prev) => ({
-                                ...prev,
-                                site_identity: { ...prev.site_identity, logoUrl: url },
-                              }))
-                            }
-                          }}
-                        />
-                      </label>
+                      <UploadDropzone
+                        compact
+                        accept="image/*"
+                        disabled={uploadingMedia}
+                        uploading={uploadingMedia}
+                        label="Drop / Upload"
+                        onFileSelect={async (file) => {
+                          const url = await handleUploadAsset(file, 'identity')
+                          if (url) {
+                            setSiteSettings((prev) => ({
+                              ...prev,
+                              site_identity: { ...prev.site_identity, logoUrl: url },
+                            }))
+                          }
+                        }}
+                      />
                     </div>
                     <input
                       type="text"
@@ -932,28 +953,27 @@ function AdminWorkspace({ user, onSignOut }) {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <label className="font-mono-label text-xs tracking-[0.16em] text-[#785308] uppercase">
                         Browser Favicon (.ico/.png/.svg)
                       </label>
-                      <label className="cursor-pointer rounded-full bg-[#FFE7A0] px-3 py-1 text-[11px] font-medium">
-                        Upload
-                        <input
-                          type="file"
-                          accept=".ico,.png,.svg,image/*"
-                          className="hidden"
-                          onChange={async (e) => {
-                            const url = await handleUploadAsset(e, 'identity')
-                            if (url) {
-                              applyFavicon(url)
-                              setSiteSettings((prev) => ({
-                                ...prev,
-                                site_identity: { ...prev.site_identity, faviconUrl: url },
-                              }))
-                            }
-                          }}
-                        />
-                      </label>
+                      <UploadDropzone
+                        compact
+                        accept=".ico,.png,.svg,image/*"
+                        disabled={uploadingMedia}
+                        uploading={uploadingMedia}
+                        label="Drop / Upload"
+                        onFileSelect={async (file) => {
+                          const url = await handleUploadAsset(file, 'identity')
+                          if (url) {
+                            applyFavicon(url)
+                            setSiteSettings((prev) => ({
+                              ...prev,
+                              site_identity: { ...prev.site_identity, faviconUrl: url },
+                            }))
+                          }
+                        }}
+                      />
                     </div>
                     <input
                       type="text"
@@ -1209,9 +1229,27 @@ function AdminWorkspace({ user, onSignOut }) {
                 </div>
 
                 <div>
-                  <span className="font-mono-label block text-xs tracking-[0.16em] text-[#785308] uppercase">
-                    Hero Media (Portrait, Desktop Landscape &amp; Background)
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono-label block text-xs tracking-[0.16em] text-[#785308] uppercase">
+                      Hero Media (Portrait, Desktop Landscape &amp; Background)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <label className="flex cursor-pointer items-center gap-1.5 font-medium text-[#111114]">
+                        <input
+                          type="checkbox"
+                          checked={autoOptimiseImages}
+                          onChange={(e) => setAutoOptimiseImages(e.target.checked)}
+                          className="accent-[#785308]"
+                        />
+                        <span>Auto Optimise Images</span>
+                      </label>
+                      {optimiseStatus && (
+                        <span className="text-[11px] font-medium text-[#785308]">
+                          {optimiseStatus}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                   <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {[
                       {
@@ -1293,33 +1331,32 @@ function AdminWorkspace({ user, onSignOut }) {
                             className="w-full rounded-lg border border-[#111114]/15 bg-[#FFFDF9] px-3 py-1.5 text-xs focus:border-[#785308] focus:outline-none"
                           />
 
+                          <UploadDropzone
+                            accept="image/*"
+                            disabled={uploadingMedia}
+                            uploading={uploadingMedia}
+                            label="Upload Image"
+                            hint="Drag & drop image or click to browse"
+                            onFileSelect={async (file) => {
+                              const url = await handleUploadAsset(file, 'hero', {
+                                maxWidth: heroField.maxWidth,
+                                quality: heroField.quality,
+                              })
+                              if (url) {
+                                const nextHome = {
+                                  ...siteSettings.home_content,
+                                  [heroField.field]: url,
+                                }
+                                await persistSettingKey(
+                                  'home_content',
+                                  nextHome,
+                                  `${heroField.label} updated.`
+                                )
+                              }
+                            }}
+                          />
+
                           <div className="flex flex-wrap items-center gap-2">
-                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FFE7A0] px-3.5 py-1.5 text-xs font-medium hover:bg-[#FFECB5]">
-                              <Upload className="h-3.5 w-3.5" />
-                              <span>{uploadingMedia ? 'Uploading...' : 'Upload Image'}</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={async (e) => {
-                                  const url = await handleUploadAsset(e, 'hero', {
-                                    maxWidth: heroField.maxWidth,
-                                    quality: heroField.quality,
-                                  })
-                                  if (url) {
-                                    const nextHome = {
-                                      ...siteSettings.home_content,
-                                      [heroField.field]: url,
-                                    }
-                                    await persistSettingKey(
-                                      'home_content',
-                                      nextHome,
-                                      `${heroField.label} updated.`
-                                    )
-                                  }
-                                }}
-                                className="hidden"
-                              />
-                            </label>
 
                             {imageAssets.length > 0 && (
                               <select
@@ -1681,17 +1718,46 @@ function AdminWorkspace({ user, onSignOut }) {
                       Browse, upload, and delete thumbnails, stills, and clips in Supabase Storage (<code className="font-mono-label text-xs">studio-media</code>).
                     </p>
                   </div>
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#FFE7A0] px-5 py-2.5 text-sm font-medium hover:bg-[#FFECB5]">
-                    <Upload className="h-4 w-4" />
-                    <span>{uploadingMedia ? 'Uploading...' : `Upload to ${mediaFolder || 'library'}`}</span>
-                    <input
-                      type="file"
-                      accept="image/*,video/*"
-                      onChange={(e) => handleUploadAsset(e, mediaFolder || 'library')}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/70 px-4 py-2.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="flex cursor-pointer items-center gap-1.5 font-medium text-[#111114]">
+                        <input
+                          type="checkbox"
+                          checked={autoOptimiseImages}
+                          onChange={(e) => setAutoOptimiseImages(e.target.checked)}
+                          className="accent-[#785308]"
+                        />
+                        <span>Auto Optimise Images</span>
+                      </label>
+                      <label
+                        title="Optional browser H.264 MP4 compression; large videos may take longer"
+                        className="flex cursor-pointer items-center gap-1.5 font-medium text-[#111114]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={autoOptimiseVideos}
+                          onChange={(e) => setAutoOptimiseVideos(e.target.checked)}
+                          className="accent-[#785308]"
+                        />
+                        <span>Auto Optimise Videos</span>
+                      </label>
+                    </div>
+                    {optimiseStatus && (
+                      <span className="text-[11px] font-medium text-[#785308]">
+                        {optimiseStatus}
+                      </span>
+                    )}
+                  </div>
                 </div>
+
+                <UploadDropzone
+                  accept="image/*,video/*"
+                  disabled={uploadingMedia}
+                  uploading={uploadingMedia}
+                  label={`Upload to ${mediaFolder || 'library'}`}
+                  hint="Drag & drop images or videos here, or click to browse"
+                  onFileSelect={(file) => handleUploadAsset(file, mediaFolder || 'library')}
+                />
 
                 {/* Folder breadcrumb bar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/70 px-4 py-2.5">
@@ -1911,16 +1977,14 @@ function AdminWorkspace({ user, onSignOut }) {
                       Synced live with the Home page CV popup modal.
                     </p>
                   </div>
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#FFE7A0] px-5 py-2.5 text-sm font-medium hover:bg-[#FFECB5]">
-                    <Upload className="h-4 w-4" />
-                    <span>{uploadingPdf ? 'Uploading...' : 'Upload CV PDF'}</span>
-                    <input
-                      type="file"
-                      accept="application/pdf,.pdf"
-                      onChange={handleUploadCvPdf}
-                      className="hidden"
-                    />
-                  </label>
+                  <UploadDropzone
+                    compact
+                    accept="application/pdf,.pdf"
+                    disabled={uploadingPdf}
+                    uploading={uploadingPdf}
+                    label="Drop / Upload CV PDF"
+                    onFileSelect={handleUploadCvPdf}
+                  />
                 </div>
 
                 {uploadError && (

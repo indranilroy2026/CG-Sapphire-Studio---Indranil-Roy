@@ -15,8 +15,9 @@ import {
 import { DISCIPLINE_KEYS } from '../data/portfolioStore'
 import { getVideoEmbedInfo, getYouTubeThumbnailUrl } from '../lib/mediaUtils'
 import { supabase } from '../lib/supabaseClient'
-import { optimizeImageForUpload } from '../lib/mediaUtils'
+import { optimizeMediaForUpload } from '../lib/mediaUtils'
 import RichTextEditor from './RichTextEditor'
+import UploadDropzone from './UploadDropzone'
 
 function formatSecondsToMMSS(sec) {
   if (!Number.isFinite(sec) || sec <= 0) return ''
@@ -112,6 +113,9 @@ export default function AdminProjectEditor({
   const [newCatInput, setNewCatInput] = useState('')
   const [tagInput, setTagInput] = useState('')
   const [uploadingTarget, setUploadingTarget] = useState('') // '' | 'video' | 'thumb' | blockId
+  const [autoOptimiseImages, setAutoOptimiseImages] = useState(true)
+  const [autoOptimiseVideos, setAutoOptimiseVideos] = useState(false)
+  const [optimiseStatus, setOptimiseStatus] = useState('')
   const [transientPreview, setTransientPreview] = useState({ thumb: '', video: '' })
   const [transientBlockPreviews, setTransientBlockPreviews] = useState({})
   const [thumbLoadError, setThumbLoadError] = useState(false)
@@ -142,11 +146,19 @@ export default function AdminProjectEditor({
     }
 
     setUploadingTarget(targetKey)
+    setOptimiseStatus('')
     try {
-      const preparedFile = await optimizeImageForUpload(file, {
+      const result = await optimizeMediaForUpload(file, {
+        autoOptimiseImage: autoOptimiseImages,
+        autoOptimiseVideo: autoOptimiseVideos,
         maxWidth: 1600,
         quality: 0.84,
+        onProgress: (msg) => setOptimiseStatus(msg),
       })
+      const preparedFile = result.file
+      if (result.statusText) {
+        setOptimiseStatus(result.statusText)
+      }
       const safeName = `${folder}/${Date.now()}-${preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
       const { error } = await supabase.storage.from('studio-media').upload(safeName, preparedFile, {
         upsert: true,
@@ -171,7 +183,11 @@ export default function AdminProjectEditor({
         return ''
       }
 
-      setUploadNotice(`Uploaded ${file.name} to studio-media.`)
+      setUploadNotice(
+        result.statusText
+          ? `Uploaded ${preparedFile.name} (${result.statusText}).`
+          : `Uploaded ${preparedFile.name} to studio-media.`
+      )
       return publicUrl
     } catch (err) {
       setUploadError(err?.message || 'Unexpected upload error.')
@@ -181,8 +197,7 @@ export default function AdminProjectEditor({
     }
   }
 
-  const handleVideoFileUpload = async (e) => {
-    const file = e.target.files?.[0]
+  const handleVideoFileUpload = async (file) => {
     if (!file) return
     setVideoLoadError(false)
 
@@ -209,11 +224,9 @@ export default function AdminProjectEditor({
     }
     setTransientPreview((prev) => ({ ...prev, video: '' }))
     setTimeout(() => URL.revokeObjectURL(probeUrl), 150)
-    e.target.value = ''
   }
 
-  const handleThumbnailUpload = async (e) => {
-    const file = e.target.files?.[0]
+  const handleThumbnailUpload = async (file) => {
     if (!file) return
     setThumbLoadError(false)
 
@@ -227,11 +240,9 @@ export default function AdminProjectEditor({
     }
     setTransientPreview((prev) => ({ ...prev, thumb: '' }))
     setTimeout(() => URL.revokeObjectURL(tempUrl), 150)
-    e.target.value = ''
   }
 
-  const handleBlockMediaUpload = async (e, blockId, blockType) => {
-    const file = e.target.files?.[0]
+  const handleBlockMediaUpload = async (file, blockId, blockType) => {
     if (!file) return
 
     const tempUrl = URL.createObjectURL(file)
@@ -248,7 +259,6 @@ export default function AdminProjectEditor({
       return next
     })
     setTimeout(() => URL.revokeObjectURL(tempUrl), 150)
-    e.target.value = ''
   }
 
   const handleAutoGrabYouTubeThumb = () => {
@@ -602,27 +612,52 @@ export default function AdminProjectEditor({
 
             {/* Video / Media Source & Thumbnail Manager */}
             <div className="space-y-4 rounded-xl border border-[#111114]/12 bg-[#FFFDF9]/80 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/70 px-3.5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="flex cursor-pointer items-center gap-1.5 font-medium text-[#111114]">
+                    <input
+                      type="checkbox"
+                      checked={autoOptimiseImages}
+                      onChange={(e) => setAutoOptimiseImages(e.target.checked)}
+                      className="accent-[#785308]"
+                    />
+                    <span>Auto Optimise Images</span>
+                  </label>
+                  <label
+                    title="Optional browser H.264 MP4 compression; large videos may take longer"
+                    className="flex cursor-pointer items-center gap-1.5 font-medium text-[#111114]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={autoOptimiseVideos}
+                      onChange={(e) => setAutoOptimiseVideos(e.target.checked)}
+                      className="accent-[#785308]"
+                    />
+                    <span>Auto Optimise Videos</span>
+                  </label>
+                </div>
+                {optimiseStatus && (
+                  <span className="text-[11px] font-medium text-[#785308]">
+                    {optimiseStatus}
+                  </span>
+                )}
+              </div>
+
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="font-mono-label text-[11px] tracking-[0.16em] text-[#785308] uppercase">
                     Video Source (MP4 / YouTube / Vimeo)
                   </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FFE7A0] px-3 py-1 text-xs font-medium hover:bg-[#FFECB5]">
-                    {uploadingTarget === 'video' ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Upload className="h-3 w-3" />
-                    )}
-                    <span>{uploadingTarget === 'video' ? 'Uploading...' : 'Upload Video'}</span>
-                    <input
-                      type="file"
-                      accept="video/*"
-                      disabled={Boolean(uploadingTarget)}
-                      onChange={handleVideoFileUpload}
-                      className="hidden"
-                    />
-                  </label>
                 </div>
+                <UploadDropzone
+                  accept="video/*"
+                  disabled={Boolean(uploadingTarget)}
+                  uploading={uploadingTarget === 'video'}
+                  label="Upload Video"
+                  hint="Drag & drop MP4/WebM/MOV or click to browse"
+                  onFileSelect={handleVideoFileUpload}
+                  className="mt-2"
+                />
                 <input
                   type="text"
                   value={form.videoUrl}
@@ -659,23 +694,17 @@ export default function AdminProjectEditor({
                         <span>Media Library</span>
                       </button>
                     )}
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FFE7A0] px-3 py-1 text-[11px] font-medium hover:bg-[#FFECB5]">
-                      {uploadingTarget === 'thumb' ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Upload className="h-3 w-3" />
-                      )}
-                      <span>{uploadingTarget === 'thumb' ? 'Uploading...' : 'Upload'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={Boolean(uploadingTarget)}
-                        onChange={handleThumbnailUpload}
-                        className="hidden"
-                      />
-                    </label>
                   </div>
                 </div>
+                <UploadDropzone
+                  accept="image/*"
+                  disabled={Boolean(uploadingTarget)}
+                  uploading={uploadingTarget === 'thumb'}
+                  label="Upload Thumbnail"
+                  hint="Drag & drop 16:9 image or click to browse"
+                  onFileSelect={handleThumbnailUpload}
+                  className="mt-2"
+                />
                 <input
                   type="text"
                   value={form.thumbnailUrl}
@@ -828,27 +857,15 @@ export default function AdminProjectEditor({
                         </span>
                         <div className="flex items-center gap-1">
                           {blk.type !== 'text' && (
-                            <label className="mr-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FFE7A0] px-2.5 py-0.5 text-[11px] font-medium hover:bg-[#FFECB5]">
-                              {uploadingTarget === blk.id ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <Upload className="h-3 w-3" />
-                              )}
-                              <span>
-                                {uploadingTarget === blk.id
-                                  ? 'Uploading...'
-                                  : blk.type === 'image'
-                                    ? 'Upload Image'
-                                    : 'Upload Clip'}
-                              </span>
-                              <input
-                                type="file"
-                                accept={blk.type === 'image' ? 'image/*' : 'video/*'}
-                                disabled={Boolean(uploadingTarget)}
-                                onChange={(e) => handleBlockMediaUpload(e, blk.id, blk.type)}
-                                className="hidden"
-                              />
-                            </label>
+                            <UploadDropzone
+                              compact
+                              accept={blk.type === 'image' ? 'image/*' : 'video/*'}
+                              disabled={Boolean(uploadingTarget)}
+                              uploading={uploadingTarget === blk.id}
+                              label={blk.type === 'image' ? 'Drop / Upload Image' : 'Drop / Upload Clip'}
+                              onFileSelect={(file) => handleBlockMediaUpload(file, blk.id, blk.type)}
+                              className="mr-1"
+                            />
                           )}
                           <button
                             type="button"
