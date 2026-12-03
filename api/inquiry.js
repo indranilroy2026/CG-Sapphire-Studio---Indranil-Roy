@@ -185,11 +185,14 @@ export default async function handler(req, res) {
         subject: 'Inquiry Received — CG Sapphire Studio',
         text: `Hi ${inquiryRecord.name},\n\nThank you for reaching out to CG Sapphire Studio. We received your inquiry regarding ${inquiryRecord.discipline} and will respond within 24–48 hrs.\n\nBest regards,\nIndranil Roy\nCG Sapphire Studio`,
         html: `<div style="font-family:Inter,Arial,sans-serif;color:#111114;line-height:1.6;max-width:560px;"><p>Hi ${escapeHtml(inquiryRecord.name)},</p><p>Thank you for reaching out to <strong>CG Sapphire Studio</strong>. We received your inquiry regarding <strong>${escapeHtml(inquiryRecord.discipline)}</strong> and will get back to you within 24–48 hrs.</p><p>Best regards,<br/>Indranil Roy<br/>CG Sapphire Studio</p></div>`,
-      }).catch(() => {})
+      }).catch((autoReplyErr) => {
+        console.warn('[api/inquiry] Auto-reply skipped:', autoReplyErr?.message || autoReplyErr)
+      })
 
       emailSent = true
     } catch (err) {
       emailWarning = err?.message || 'Email delivery failed.'
+      console.error('[api/inquiry] Resend error:', emailWarning)
     }
   }
 

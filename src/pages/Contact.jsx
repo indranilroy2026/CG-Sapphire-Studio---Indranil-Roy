@@ -414,7 +414,7 @@ export default function Contact() {
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="rounded-xl border border-[#111114]/12 bg-[#FFF6DD] p-6 sm:p-8"
+                className="rounded-xl border border-[#111114]/10 bg-white p-6 sm:p-8"
               >
                 <p className="font-mono-label text-xs tracking-[0.2em] text-[#785308] uppercase">
                   INQUIRY RECEIVED
