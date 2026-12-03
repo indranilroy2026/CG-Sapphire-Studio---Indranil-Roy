@@ -295,7 +295,7 @@ export default function Hero() {
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
-            className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:portrait:h-auto! md:portrait:max-h-[82svh]! md:portrait:w-[120%]! md:portrait:max-w-none! md:portrait:shrink-0! lg:portrait:w-[120%]!"
+            className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:portrait:h-auto! md:portrait:max-h-[70svh]! md:portrait:w-[110%]! md:portrait:max-w-none! md:portrait:shrink-0! lg:portrait:w-[110%]! lg:portrait:max-h-[74svh]!"
             style={{
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
               '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
@@ -334,7 +334,7 @@ export default function Hero() {
               alt="Indranil Roy"
               fetchPriority="high"
               decoding="sync"
-              className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:portrait:h-auto! md:portrait:max-h-[82svh]! md:portrait:w-[120%]! md:portrait:max-w-none! md:portrait:shrink-0! lg:portrait:w-[120%]!"
+              className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:portrait:h-auto! md:portrait:max-h-[70svh]! md:portrait:w-[110%]! md:portrait:max-w-none! md:portrait:shrink-0! lg:portrait:w-[110%]! lg:portrait:max-h-[74svh]!"
               style={{
                 '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
                 '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
