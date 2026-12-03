@@ -295,7 +295,7 @@ export default function Hero() {
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
-            className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)]"
+            className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:portrait:h-[58svh]! md:portrait:max-h-[64svh]! md:portrait:w-auto! md:portrait:max-w-none! lg:portrait:h-[62svh]!"
             style={{
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
               '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
@@ -334,7 +334,7 @@ export default function Hero() {
               alt="Indranil Roy"
               fetchPriority="high"
               decoding="sync"
-              className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)]"
+              className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:portrait:h-[58svh]! md:portrait:max-h-[64svh]! md:portrait:w-auto! md:portrait:max-w-none! lg:portrait:h-[62svh]!"
               style={{
                 '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
                 '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
