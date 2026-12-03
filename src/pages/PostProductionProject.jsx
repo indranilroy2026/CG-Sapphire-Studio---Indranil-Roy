@@ -264,12 +264,12 @@ export default function PostProductionProject() {
           </h1>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {project.cardBadges?.slice(0, 3).map((badge) => (
+            {(project.tags?.length ? project.tags : project.cardBadges || []).map((tag) => (
               <span
-                key={badge}
+                key={tag}
                 className="font-mono-label rounded-[3px] bg-[#FFECB5] px-2.5 py-1 text-xs font-medium tracking-[0.06em] text-[#111114]"
               >
-                {badge}
+                {tag}
               </span>
             ))}
           </div>
