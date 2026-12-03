@@ -126,7 +126,10 @@ export default async function handler(req, res) {
   const resendApiKey = process.env.RESEND_API_KEY
   const companyFromEmail =
     process.env.COMPANY_FROM_EMAIL || 'CG Sapphire Studio <onboarding@resend.dev>'
-  const notifyEmail = process.env.INQUIRY_NOTIFY_EMAIL || 'cgsapphire01@gmail.com'
+  const notifyEmail =
+    process.env.INQUIRY_TO_EMAIL ||
+    process.env.INQUIRY_NOTIFY_EMAIL ||
+    'cgsapphire01@gmail.com'
 
   let emailSent = false
   let emailWarning = ''
