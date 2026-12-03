@@ -106,6 +106,23 @@ export default function AdminProjectEditor({
   })
   const availableCategories = taxonomies?.[discipline]?.categories || []
 
+  const existingDisciplineTags = (() => {
+    const seen = new Map()
+    const rawList = [
+      ...(taxonomies?.[discipline]?.tags || []),
+      ...(portfolioMap?.[discipline] || []).flatMap((p) =>
+        Array.isArray(p.tags) ? p.tags : []
+      ),
+    ]
+    for (const t of rawList) {
+      const clean = String(t || '').trim()
+      if (!clean) continue
+      const key = clean.toLowerCase()
+      if (!seen.has(key)) seen.set(key, clean)
+    }
+    return [...seen.values()]
+  })()
+
   const [form, setForm] = useState(() => {
     try {
       const saved = sessionStorage.getItem(draftKey)
@@ -393,6 +410,15 @@ export default function AdminProjectEditor({
       tags: prev.tags.filter((t) => t !== tag),
       cardBadges: prev.cardBadges.filter((b) => b !== tag),
     }))
+  }
+
+  const toggleTag = (tag) => {
+    const matched = form.tags.find((t) => t.toLowerCase() === tag.toLowerCase())
+    if (matched) {
+      removeTag(matched)
+    } else {
+      handleAddTag(tag)
+    }
   }
 
   const addBlock = (type) => {
@@ -926,6 +952,35 @@ export default function AdminProjectEditor({
                   className="border-b border-[#111114]/20 bg-transparent py-1 text-xs focus:border-[#785308] focus:outline-none"
                 />
               </div>
+
+              {existingDisciplineTags.length > 0 && (
+                <div className="mt-3 rounded-xl border border-[#111114]/10 bg-[#FFFDF9]/70 p-3">
+                  <p className="font-mono-label text-[10px] tracking-[0.16em] text-[#785308] uppercase">
+                    Existing Discipline Tags (Click to toggle)
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {existingDisciplineTags.map((tag) => {
+                      const isSelected = form.tags.some(
+                        (t) => t.toLowerCase() === tag.toLowerCase()
+                      )
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => toggleTag(tag)}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                            isSelected
+                              ? 'border-[#785308]/45 bg-[#FFE7A0] font-medium text-[#111114]'
+                              : 'border-[#111114]/15 bg-white text-[#52525B] hover:bg-[#FFF6DD] hover:text-[#111114]'
+                          }`}
+                        >
+                          {isSelected ? `✓ ${tag}` : `+ ${tag}`}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Summary & Description */}
