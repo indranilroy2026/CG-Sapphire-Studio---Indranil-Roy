@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -38,6 +38,59 @@ export default function AdminProjectEditor({
 }) {
   const isEditing = Boolean(initialProject)
   const draftKey = `cgsapphire_editor_draft_${initialProject?.id || 'new'}`
+  const autosaveKey = `cgsapphire_project_autosave_${initialProject?.id || 'new'}`
+
+  const buildInitialForm = (disc = initialDiscipline || 'post-production') => {
+    const cats = taxonomies?.[disc]?.categories || []
+    return {
+      id: initialProject?.id || `${disc}-${Date.now()}`,
+      slug: initialProject?.slug || '',
+      title: initialProject?.title || '',
+      category: initialProject?.category || cats[0] || '',
+      tags: initialProject?.tags || [],
+      cardBadges: initialProject?.cardBadges || [],
+      summary: initialProject?.summary || '',
+      description: initialProject?.description || '',
+      duration: initialProject?.duration || '01:00',
+      thumbnailUrl: initialProject?.thumbnailUrl || '',
+      videoUrl: initialProject?.videoUrl || '',
+      client: initialProject?.client || '',
+      year: initialProject?.year || '2026',
+      visibility:
+        initialProject?.visibility ||
+        (initialProject?.published === false ? 'draft' : 'published'),
+      featured: Boolean(initialProject?.featured),
+      blocks: initialProject?.blocks || [],
+      hoverHighlight: initialProject?.hoverHighlight || {
+        enabled: true,
+        previewVideoUrl: '',
+        startSeconds: 0,
+        endSeconds: 6,
+      },
+      order: initialProject?.order ?? 1,
+    }
+  }
+
+  const [pendingSavedDraft, setPendingSavedDraft] = useState(() => {
+    try {
+      const raw = localStorage.getItem(autosaveKey)
+      if (!raw) return null
+      const parsed = JSON.parse(raw)
+      const f = parsed?.form
+      const hasContent = Boolean(
+        f &&
+          (f.title?.trim() ||
+            f.summary?.trim() ||
+            f.description?.trim() ||
+            f.videoUrl?.trim() ||
+            f.thumbnailUrl?.trim() ||
+            (Array.isArray(f.blocks) && f.blocks.length > 0))
+      )
+      return hasContent ? parsed : null
+    } catch {
+      return null
+    }
+  })
 
   const [discipline, setDiscipline] = useState(() => {
     try {
@@ -63,34 +116,12 @@ export default function AdminProjectEditor({
     } catch {
       // ignore
     }
-    return {
-      id: initialProject?.id || `${initialDiscipline || 'post-production'}-${Date.now()}`,
-      slug: initialProject?.slug || '',
-      title: initialProject?.title || '',
-      category: initialProject?.category || availableCategories[0] || '',
-      tags: initialProject?.tags || [],
-      cardBadges: initialProject?.cardBadges || [],
-      summary: initialProject?.summary || '',
-      description: initialProject?.description || '',
-      duration: initialProject?.duration || '01:00',
-      thumbnailUrl: initialProject?.thumbnailUrl || '',
-      videoUrl: initialProject?.videoUrl || '',
-      client: initialProject?.client || '',
-      year: initialProject?.year || '2026',
-      visibility:
-        initialProject?.visibility ||
-        (initialProject?.published === false ? 'draft' : 'published'),
-      featured: Boolean(initialProject?.featured),
-      blocks: initialProject?.blocks || [],
-      hoverHighlight: initialProject?.hoverHighlight || {
-        enabled: true,
-        previewVideoUrl: '',
-        startSeconds: 0,
-        endSeconds: 6,
-      },
-      order: initialProject?.order ?? 1,
-    }
+    return buildInitialForm(initialDiscipline || 'post-production')
   })
+
+  const [isDirty, setIsDirty] = useState(false)
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState('')
+  const isFirstRenderRef = useRef(true)
 
   useEffect(() => {
     try {
@@ -98,14 +129,74 @@ export default function AdminProjectEditor({
     } catch {
       // ignore quota errors
     }
-  }, [draftKey, discipline, form])
 
-  const clearDraftAndClose = () => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false
+      return
+    }
+
+    setIsDirty(true)
+    const timer = window.setTimeout(() => {
+      try {
+        const nowIso = new Date().toISOString()
+        localStorage.setItem(
+          autosaveKey,
+          JSON.stringify({ discipline, form, savedAt: nowIso })
+        )
+        setLastAutoSavedAt(
+          new Date(nowIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        )
+      } catch {
+        // ignore quota errors
+      }
+    }, 600)
+
+    return () => window.clearTimeout(timer)
+  }, [draftKey, autosaveKey, discipline, form])
+
+  useEffect(() => {
+    if (!isDirty) return
+    const handleBeforeUnload = (e) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [isDirty])
+
+  const handleResumeSavedDraft = () => {
+    if (!pendingSavedDraft?.form) return
+    if (pendingSavedDraft.discipline) {
+      setDiscipline(pendingSavedDraft.discipline)
+    }
+    setForm(pendingSavedDraft.form)
+    setPendingSavedDraft(null)
+    setIsDirty(true)
+  }
+
+  const handleDiscardSavedDraft = () => {
     try {
+      localStorage.removeItem(autosaveKey)
       sessionStorage.removeItem(draftKey)
     } catch {
       // ignore
     }
+    const baseDisc = initialDiscipline || 'post-production'
+    setDiscipline(baseDisc)
+    setForm(buildInitialForm(baseDisc))
+    setPendingSavedDraft(null)
+    setIsDirty(false)
+    setLastAutoSavedAt('')
+  }
+
+  const clearDraftAndClose = () => {
+    try {
+      sessionStorage.removeItem(draftKey)
+      localStorage.removeItem(autosaveKey)
+    } catch {
+      // ignore
+    }
+    setIsDirty(false)
     onClose()
   }
 
@@ -343,13 +434,18 @@ export default function AdminProjectEditor({
     }))
   }
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    if (!form.title.trim()) return
+  const submitProject = (overrideVisibility) => {
+    const finalVisibility = overrideVisibility ?? form.visibility
+    const fallbackTitle = finalVisibility === 'draft' ? 'Untitled Draft' : ''
+    const cleanTitle = form.title.trim() || fallbackTitle
+    if (!cleanTitle) {
+      setUploadError('Please enter a project title before publishing.')
+      return
+    }
 
     const generatedSlug =
       form.slug.trim() ||
-      form.title
+      cleanTitle
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '')
@@ -358,24 +454,33 @@ export default function AdminProjectEditor({
 
     const payload = {
       ...form,
-      title: form.title.trim(),
+      title: cleanTitle,
       slug: generatedSlug || `project-${Date.now()}`,
       thumbnailUrl: stripBlob(form.thumbnailUrl),
       videoUrl: stripBlob(form.videoUrl),
       blocks: (form.blocks || []).map((b) =>
         b.mediaUrl ? { ...b, mediaUrl: stripBlob(b.mediaUrl) } : b
       ),
-      published: form.visibility === 'published',
+      visibility: finalVisibility,
+      published: finalVisibility === 'published',
       cardBadges:
         form.cardBadges.length > 0 ? form.cardBadges.slice(0, 3) : form.tags.slice(0, 3),
     }
 
     try {
       sessionStorage.removeItem(draftKey)
+      localStorage.removeItem(autosaveKey)
     } catch {
       // ignore
     }
+    setIsDirty(false)
     onSave(discipline, payload, initialDiscipline)
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    const nextVis = form.visibility === 'draft' ? 'published' : form.visibility
+    submitProject(nextVis)
   }
 
   const activeThumbUrl = transientPreview.thumb || form.thumbnailUrl
@@ -401,6 +506,11 @@ export default function AdminProjectEditor({
           </div>
 
           <div className="flex items-center gap-3">
+            {lastAutoSavedAt && (
+              <span className="hidden text-[11px] font-medium text-[#785308] sm:inline">
+                Draft auto-saved {lastAutoSavedAt}
+              </span>
+            )}
             {form.slug && (
               <a
                 href={`${previewDisciplinePath}/${form.slug}`}
@@ -430,6 +540,38 @@ export default function AdminProjectEditor({
         >
           {/* Left Column: Details & Modular Blocks */}
           <div className="space-y-6 lg:col-span-7">
+            {pendingSavedDraft && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#785308]/30 bg-[#FFF6DD] px-4 py-3 text-xs">
+                <div>
+                  <p className="font-semibold text-[#111114]">
+                    Unfinished local draft found
+                    {pendingSavedDraft.form?.title ? `: "${pendingSavedDraft.form.title}"` : ''}
+                  </p>
+                  <p className="text-[11px] text-[#52525B]">
+                    Saved{' '}
+                    {pendingSavedDraft.savedAt
+                      ? new Date(pendingSavedDraft.savedAt).toLocaleString()
+                      : 'recently'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResumeSavedDraft}
+                    className="cursor-pointer rounded-full bg-[#FFE7A0] px-3.5 py-1.5 font-medium text-[#111114] hover:bg-[#FFECB5]"
+                  >
+                    Resume Saved Draft
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDiscardSavedDraft}
+                    className="cursor-pointer rounded-full border border-[#111114]/15 bg-white px-3 py-1.5 font-medium text-[#52525B] hover:text-[#111114]"
+                  >
+                    Start Fresh
+                  </button>
+                </div>
+              </div>
+            )}
             {uploadError && (
               <div
                 role="alert"
@@ -1087,13 +1229,21 @@ export default function AdminProjectEditor({
                   )}
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="submit"
                     disabled={Boolean(uploadingTarget)}
                     className="flex-1 cursor-pointer rounded-full bg-[#FFE7A0] px-5 py-2.5 text-sm font-medium text-[#111114] shadow-[0_4px_14px_rgba(217,165,58,0.28)] hover:bg-[#FFECB5] disabled:opacity-50"
                   >
-                    {isEditing ? 'Save Changes' : 'Publish Project'}
+                    {isEditing && form.visibility !== 'draft' ? 'Save Changes' : 'Publish Project'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(uploadingTarget)}
+                    onClick={() => submitProject('draft')}
+                    className="cursor-pointer rounded-full border border-[#785308]/35 bg-[#FFFDF9] px-4 py-2.5 text-sm font-medium text-[#785308] hover:bg-[#FFF6DD] disabled:opacity-50"
+                  >
+                    Save Draft
                   </button>
                   <button
                     type="button"

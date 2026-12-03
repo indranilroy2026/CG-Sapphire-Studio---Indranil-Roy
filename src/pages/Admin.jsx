@@ -67,6 +67,7 @@ const SIDEBAR_GROUPS = [
     title: 'Content & Publishing',
     items: [
       { id: 'home', label: 'Home Page Editor', Icon: HomeIcon },
+      { id: 'drafts', label: 'Drafts', Icon: FileText },
       { id: 'post-production', label: 'Post Production', Icon: Film },
       { id: 'production', label: 'Production', Icon: Video },
       { id: 'electronics', label: 'Electronics', Icon: Cpu },
@@ -1406,6 +1407,161 @@ function AdminWorkspace({ user, onSignOut }) {
                 </button>
               </div>
             )}
+
+            {/* DRAFTS */}
+            {activeNav === 'drafts' && (() => {
+              let localNewDraft = null
+              try {
+                const raw = localStorage.getItem('cgsapphire_project_autosave_new')
+                if (raw) {
+                  const parsed = JSON.parse(raw)
+                  const f = parsed?.form
+                  if (
+                    f &&
+                    (f.title?.trim() ||
+                      f.summary?.trim() ||
+                      f.description?.trim() ||
+                      f.videoUrl?.trim() ||
+                      f.thumbnailUrl?.trim() ||
+                      (Array.isArray(f.blocks) && f.blocks.length > 0))
+                  ) {
+                    localNewDraft = parsed
+                  }
+                }
+              } catch {
+                localNewDraft = null
+              }
+
+              const savedDraftProjects = DISCIPLINE_KEYS.flatMap((d) =>
+                (portfolioMap[d.id] || [])
+                  .filter((p) => (p.visibility || (p.published === false ? 'draft' : 'published')) === 'draft')
+                  .map((p) => ({ discipline: d.id, disciplineLabel: d.label, project: p }))
+              )
+
+              return (
+                <div className="space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h2 className="font-editorial text-2xl font-medium">Project Drafts</h2>
+                      <p className="text-sm text-[#52525B]">
+                        Unpublished drafts and local auto-saved work in progress. Drafts never appear on the public site.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEditor('post-production', null)}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#FFE7A0] px-5 py-2.5 text-sm font-medium hover:bg-[#FFECB5]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>New Project</span>
+                    </button>
+                  </div>
+
+                  {localNewDraft && (
+                    <div className="flex flex-col gap-4 rounded-2xl border border-[#785308]/30 bg-[#FFF6DD] p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="font-mono-label text-[11px] tracking-[0.16em] text-[#785308] uppercase">
+                          LOCAL AUTO-SAVED NEW DRAFT •{' '}
+                          {DISCIPLINE_KEYS.find((d) => d.id === localNewDraft.discipline)?.label ||
+                            localNewDraft.discipline}
+                        </p>
+                        <h3 className="mt-1 text-base font-semibold uppercase">
+                          {localNewDraft.form?.title || 'Untitled New Project'}
+                        </h3>
+                        <p className="text-xs text-[#52525B]">
+                          Auto-saved{' '}
+                          {localNewDraft.savedAt
+                            ? new Date(localNewDraft.savedAt).toLocaleString()
+                            : 'recently'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openEditor(localNewDraft.discipline || 'post-production', null)
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FFE7A0] px-4 py-1.5 text-xs font-medium hover:bg-[#FFECB5]"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Continue Editing</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              localStorage.removeItem('cgsapphire_project_autosave_new')
+                              sessionStorage.removeItem('cgsapphire_editor_draft_new')
+                            } catch {
+                              // ignore
+                            }
+                            flashStatus('Local auto-saved draft deleted.')
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#111114]/12 bg-white px-3.5 py-1.5 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete Draft</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {savedDraftProjects.length === 0 && !localNewDraft ? (
+                    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#111114]/12 bg-[#FFFDF9]/80 px-6 py-12 text-center">
+                      <p className="text-sm text-[#52525B]">
+                        No saved drafts right now. Use &ldquo;Save Draft&rdquo; inside the project editor to save work in progress.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {savedDraftProjects.map(({ discipline: dKey, disciplineLabel, project }) => (
+                        <div
+                          key={project.id}
+                          className="flex flex-col gap-4 rounded-2xl border border-[#111114]/12 bg-[#FFFDF9]/80 p-4 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="flex items-center gap-4">
+                            <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-[#141418]">
+                              {project.thumbnailUrl && (
+                                <img
+                                  src={project.thumbnailUrl}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                />
+                              )}
+                            </div>
+                            <div>
+                              <h3 className="text-base font-semibold uppercase">{project.title}</h3>
+                              <p className="font-mono-label text-xs text-[#785308]">
+                                {disciplineLabel} • {project.category || 'General'} • DRAFT
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditor(dKey, project)}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FFE7A0] px-4 py-1.5 text-xs font-medium hover:bg-[#FFECB5]"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              <span>Continue Editing</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteProject(dKey, project.id)}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#111114]/12 bg-[#FFF6DD] px-3.5 py-1.5 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete Draft</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
 
             {/* DISCIPLINE WORKSPACES (Post Production / Production / Electronics / Web Dev) */}
             {isDisciplineView && (() => {
