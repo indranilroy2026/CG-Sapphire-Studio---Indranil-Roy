@@ -326,3 +326,103 @@ export async function optimizeMediaForUpload(
   }
 }
 
+export function formatVideoDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return ''
+  const total = Math.floor(seconds)
+  const hrs = Math.floor(total / 3600)
+  const mins = Math.floor((total % 3600) / 60)
+  const secs = total % 60
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+let ytApiPromise = null
+
+function loadYouTubeIframeApi() {
+  if (typeof window === 'undefined') return Promise.resolve(null)
+  if (window.YT && typeof window.YT.Player === 'function') {
+    return Promise.resolve(window.YT)
+  }
+  if (ytApiPromise) return ytApiPromise
+
+  ytApiPromise = new Promise((resolve) => {
+    const prevReady = window.onYouTubeIframeAPIReady
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prevReady === 'function') prevReady()
+      resolve(window.YT || null)
+    }
+
+    const existing = document.querySelector(
+      'script[src="https://www.youtube.com/iframe_api"]'
+    )
+    if (!existing) {
+      const script = document.createElement('script')
+      script.src = 'https://www.youtube.com/iframe_api'
+      script.async = true
+      script.onerror = () => resolve(null)
+      document.head.appendChild(script)
+    }
+
+    window.setTimeout(() => resolve(window.YT || null), 8000)
+  })
+
+  return ytApiPromise
+}
+
+export async function fetchYouTubeDurationSeconds(videoId) {
+  if (!videoId || typeof window === 'undefined') return 0
+  const YT = await loadYouTubeIframeApi()
+  if (!YT || typeof YT.Player !== 'function') return 0
+
+  return new Promise((resolve) => {
+    const container = document.createElement('div')
+    container.style.cssText =
+      'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;'
+    const playerHost = document.createElement('div')
+    container.appendChild(playerHost)
+    document.body.appendChild(container)
+
+    let settled = false
+    let player = null
+
+    const cleanup = (value) => {
+      if (settled) return
+      settled = true
+      try {
+        player?.destroy?.()
+      } catch {
+        // ignore
+      }
+      container.remove()
+      resolve(value)
+    }
+
+    const timeout = window.setTimeout(() => cleanup(0), 8000)
+
+    try {
+      player = new YT.Player(playerHost, {
+        videoId,
+        width: '1',
+        height: '1',
+        playerVars: { autoplay: 0, controls: 0 },
+        events: {
+          onReady: (event) => {
+            window.clearTimeout(timeout)
+            const sec = Number(event?.target?.getDuration?.() || 0)
+            cleanup(Number.isFinite(sec) && sec > 0 ? sec : 0)
+          },
+          onError: () => {
+            window.clearTimeout(timeout)
+            cleanup(0)
+          },
+        },
+      })
+    } catch {
+      window.clearTimeout(timeout)
+      cleanup(0)
+    }
+  })
+}
+

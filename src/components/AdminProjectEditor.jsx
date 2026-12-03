@@ -13,18 +13,17 @@ import {
   X,
 } from 'lucide-react'
 import { DISCIPLINE_KEYS } from '../data/portfolioStore'
-import { getVideoEmbedInfo, getYouTubeThumbnailUrl } from '../lib/mediaUtils'
+import {
+  extractYouTubeId,
+  fetchYouTubeDurationSeconds,
+  formatVideoDuration,
+  getVideoEmbedInfo,
+  getYouTubeThumbnailUrl,
+  optimizeMediaForUpload,
+} from '../lib/mediaUtils'
 import { supabase } from '../lib/supabaseClient'
-import { optimizeMediaForUpload } from '../lib/mediaUtils'
 import RichTextEditor from './RichTextEditor'
 import UploadDropzone from './UploadDropzone'
-
-function formatSecondsToMMSS(sec) {
-  if (!Number.isFinite(sec) || sec <= 0) return ''
-  const mins = Math.floor(sec / 60)
-  const secs = Math.floor(sec % 60)
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-}
 
 export default function AdminProjectEditor({
   initialProject,
@@ -315,7 +314,7 @@ export default function AdminProjectEditor({
     probe.preload = 'metadata'
     probe.src = probeUrl
     probe.onloadedmetadata = () => {
-      const formatted = formatSecondsToMMSS(probe.duration)
+      const formatted = formatVideoDuration(probe.duration)
       if (formatted) {
         setForm((prev) => ({ ...prev, duration: formatted }))
       }
@@ -368,6 +367,48 @@ export default function AdminProjectEditor({
     })
     setTimeout(() => URL.revokeObjectURL(tempUrl), 150)
   }
+
+  const lastProbedVideoUrlRef = useRef(initialProject?.videoUrl || '')
+
+  useEffect(() => {
+    const trimmed = (form.videoUrl || '').trim()
+    if (!trimmed || trimmed === lastProbedVideoUrlRef.current) return
+
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
+      lastProbedVideoUrlRef.current = trimmed
+      const ytId = extractYouTubeId(trimmed)
+      if (ytId) {
+        const sec = await fetchYouTubeDurationSeconds(ytId)
+        if (!cancelled && sec > 0) {
+          const formatted = formatVideoDuration(sec)
+          if (formatted) {
+            setForm((prev) => ({ ...prev, duration: formatted }))
+          }
+        }
+        return
+      }
+
+      const embed = getVideoEmbedInfo(trimmed)
+      if (embed.kind === 'video' && embed.src) {
+        const probe = document.createElement('video')
+        probe.preload = 'metadata'
+        probe.src = embed.src
+        probe.onloadedmetadata = () => {
+          if (cancelled) return
+          const formatted = formatVideoDuration(probe.duration)
+          if (formatted) {
+            setForm((prev) => ({ ...prev, duration: formatted }))
+          }
+        }
+      }
+    }, 500)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [form.videoUrl])
 
   const handleAutoGrabYouTubeThumb = () => {
     setUploadError('')
