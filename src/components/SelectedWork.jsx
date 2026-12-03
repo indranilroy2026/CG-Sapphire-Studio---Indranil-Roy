@@ -8,7 +8,11 @@ import {
   getPortfolioMap,
   PORTFOLIO_UPDATED_EVENT,
 } from '../data/portfolioStore'
-import { getVideoEmbedInfo } from '../lib/mediaUtils'
+import {
+  extractYouTubeId,
+  getVideoEmbedInfo,
+  getYouTubeThumbnailUrl,
+} from '../lib/mediaUtils'
 import { useSiteSettings } from '../data/siteSettingsStore'
 
 const EASE_OUT = [0.22, 1, 0.36, 1]
@@ -35,7 +39,6 @@ function FeaturedProjectCard({ project, idx, route }) {
   const [imgFailed, setImgFailed] = useState(false)
   const videoRef = useRef(null)
 
-  const thumbUrl = project.thumbnailUrl || project.thumbnail || ''
   const rawVideoUrl =
     project.videoUrl ||
     project.video ||
@@ -44,6 +47,11 @@ function FeaturedProjectCard({ project, idx, route }) {
     ''
   const embed = getVideoEmbedInfo(rawVideoUrl)
   const isDirectVideo = embed.kind === 'video' && Boolean(embed.src)
+  const ytId = !isDirectVideo ? extractYouTubeId(rawVideoUrl) : null
+  const thumbUrl =
+    project.thumbnailUrl ||
+    project.thumbnail ||
+    (ytId ? getYouTubeThumbnailUrl(rawVideoUrl) : '')
 
   const handleEnter = () => {
     setHovered(true)
@@ -107,6 +115,15 @@ function FeaturedProjectCard({ project, idx, route }) {
             className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
               hovered ? 'opacity-100' : 'opacity-0'
             }`}
+          />
+        )}
+
+        {!isDirectVideo && ytId && hovered && (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${ytId}`}
+            title={`${project.title} preview`}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            className="pointer-events-none absolute inset-0 h-full w-full border-0"
           />
         )}
 
