@@ -79,6 +79,7 @@ const SIDEBAR_GROUPS = [
     items: [
       { id: 'media', label: 'Media Library', Icon: ImageIcon },
       { id: 'cv', label: 'CV / Documents', Icon: FileText },
+      { id: 'inquiries', label: 'Inquiries', Icon: Mail },
       { id: 'contact', label: 'Availability & Contact', Icon: Mail },
       { id: 'security', label: 'Account & Security', Icon: Shield },
     ],
@@ -186,6 +187,9 @@ function AdminWorkspace({ user, onSignOut }) {
     }
   })
   const [inquiriesError, setInquiriesError] = useState('')
+  const [inquiryQuery, setInquiryQuery] = useState('')
+  const [inquiryFilter, setInquiryFilter] = useState('all') // 'all' | 'unread'
+  const [confirmDeleteInquiryId, setConfirmDeleteInquiryId] = useState('')
 
   const flashStatus = (msg) => {
     setStatusMessage(msg)
@@ -249,7 +253,7 @@ function AdminWorkspace({ user, onSignOut }) {
       .catch(() => {})
 
     supabase
-      .from('studio_inquiries')
+      .from('inquiries')
       .select('*')
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {
@@ -2286,9 +2290,204 @@ function AdminWorkspace({ user, onSignOut }) {
               </div>
             )}
 
+            {/* INQUIRIES INBOX */}
+            {activeNav === 'inquiries' && (() => {
+              const q = inquiryQuery.trim().toLowerCase()
+              const filteredInquiries = inquiries.filter((inq) => {
+                if (inquiryFilter === 'unread' && inq.is_read) return false
+                if (!q) return true
+                const hay = [inq.name, inq.email, inq.discipline, inq.message]
+                  .filter(Boolean)
+                  .join(' ')
+                  .toLowerCase()
+                return hay.includes(q)
+              })
+
+              const toggleRead = async (inq) => {
+                const nextVal = !inq.is_read
+                setInquiries((prev) =>
+                  prev.map((item) => (item.id === inq.id ? { ...item, is_read: nextVal } : item))
+                )
+                if (supabase) {
+                  await supabase.from('inquiries').update({ is_read: nextVal }).eq('id', inq.id)
+                }
+              }
+
+              const deleteInquiry = async (id) => {
+                if (supabase) {
+                  const { error } = await supabase.from('inquiries').delete().eq('id', id)
+                  if (error) {
+                    setInquiriesError(`Delete failed: ${error.message}`)
+                    return
+                  }
+                }
+                const next = inquiries.filter((item) => item.id !== id)
+                setInquiries(next)
+                setConfirmDeleteInquiryId('')
+                try {
+                  window.localStorage.setItem('cgsapphire_studio_inquiries', JSON.stringify(next))
+                } catch {
+                  // ignore
+                }
+                flashStatus('Inquiry deleted.')
+              }
+
+              return (
+                <div className="max-w-4xl space-y-5 rounded-2xl border border-[#111114]/15 bg-[#FFFDF9]/80 p-6 sm:p-8">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h2 className="font-editorial text-2xl font-medium">Inquiries Inbox</h2>
+                      <p className="text-sm text-[#52525B]">
+                        Manage project inquiries submitted from /contact. Delete old inquiries to save storage.
+                      </p>
+                    </div>
+                    <span className="font-mono-label rounded-full bg-[#FFF6DD] px-3 py-1 text-xs font-medium text-[#785308]">
+                      {inquiries.filter((i) => !i.is_read).length} unread / {inquiries.length} total
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <input
+                      type="search"
+                      value={inquiryQuery}
+                      onChange={(e) => setInquiryQuery(e.target.value)}
+                      placeholder="Search name, email, discipline, or brief..."
+                      className="min-w-[220px] flex-1 rounded-full border border-[#111114]/15 bg-white px-4 py-2 text-xs focus:border-[#785308] focus:outline-none"
+                    />
+                    <div className="flex items-center gap-1.5">
+                      {['all', 'unread'].map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setInquiryFilter(mode)}
+                          className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium capitalize ${
+                            inquiryFilter === mode
+                              ? 'bg-[#FFE7A0] text-[#111114]'
+                              : 'border border-[#111114]/12 bg-[#FFF6DD] text-[#52525B]'
+                          }`}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {inquiriesError && (
+                    <div className="space-y-2 rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
+                      <p>Supabase table &apos;inquiries&apos; note: {inquiriesError}</p>
+                      <pre className="overflow-x-auto rounded bg-white/80 p-2 font-mono text-[10px] text-[#111114]">
+{`create table if not exists public.inquiries (
+  id text primary key,
+  name text not null,
+  email text not null,
+  discipline text,
+  timeline text,
+  budget text,
+  message text not null,
+  is_read boolean default false,
+  created_at timestamptz default now()
+);
+alter table public.inquiries enable row level security;
+create policy "Public insert inquiries" on public.inquiries for insert to anon, authenticated with check (true);
+create policy "Admin manage inquiries" on public.inquiries for all to authenticated using (auth.jwt()->>'email' = 'cgsapphire01@gmail.com') with check (auth.jwt()->>'email' = 'cgsapphire01@gmail.com');`}
+                      </pre>
+                    </div>
+                  )}
+
+                  {filteredInquiries.length === 0 ? (
+                    <p className="rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/60 p-6 text-center text-xs text-[#52525B]">
+                      No inquiries match this view.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredInquiries.map((inq) => {
+                        const isConfirming = confirmDeleteInquiryId === inq.id
+                        const discText =
+                          inq.discipline ||
+                          (Array.isArray(inq.disciplines) ? inq.disciplines.join(', ') : 'General')
+                        return (
+                          <div
+                            key={inq.id}
+                            className={`rounded-xl border p-4 text-xs ${
+                              inq.is_read
+                                ? 'border-[#111114]/10 bg-[#FFFDF9]'
+                                : 'border-[#785308]/30 bg-[#FFF6DD]/80'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <p className="text-sm font-semibold text-[#111114]">{inq.name}</p>
+                                  {!inq.is_read && (
+                                    <span className="rounded-full bg-[#FFE7A0] px-2 py-0.5 text-[10px] font-semibold text-[#785308]">
+                                      NEW
+                                    </span>
+                                  )}
+                                </div>
+                                <a
+                                  href={`mailto:${inq.email}`}
+                                  className="text-[#785308] underline underline-offset-2"
+                                >
+                                  {inq.email}
+                                </a>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[11px] text-[#52525B]">
+                                  {inq.created_at ? new Date(inq.created_at).toLocaleString() : ''}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRead(inq)}
+                                  className="cursor-pointer rounded-full border border-[#111114]/12 bg-white px-2.5 py-1 text-[11px] font-medium hover:bg-[#FFF6DD]"
+                                >
+                                  {inq.is_read ? 'Mark Unread' : 'Mark Read'}
+                                </button>
+                                {!isConfirming ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteInquiryId(inq.id)}
+                                    className="cursor-pointer rounded-full border border-[#991B1B]/20 bg-white px-2.5 py-1 text-[11px] font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
+                                  >
+                                    Delete
+                                  </button>
+                                ) : (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteInquiryId('')}
+                                      className="cursor-pointer rounded bg-white px-2 py-1 text-[11px] font-medium text-[#111114]"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteInquiry(inq.id)}
+                                      className="cursor-pointer rounded bg-[#991B1B] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#7F1D1D]"
+                                    >
+                                      Confirm Delete
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <p className="mt-2 font-medium text-[#785308]">
+                              {discText} • {inq.timeline || 'Flexible'} •{' '}
+                              {inq.budget || 'To Be Discussed'}
+                            </p>
+                            <p className="mt-2 whitespace-pre-line leading-relaxed text-[#3F3F46]">
+                              {inq.message}
+                            </p>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
             {/* AVAILABILITY & CONTACT */}
             {activeNav === 'contact' && (
-              <>
               <form
                 onSubmit={persistContact}
                 className="max-w-3xl space-y-6 rounded-2xl border border-[#111114]/15 bg-[#FFFDF9]/80 p-6 sm:p-8"
@@ -2387,106 +2586,6 @@ function AdminWorkspace({ user, onSignOut }) {
                   <span>Save Contact &amp; Availability</span>
                 </button>
               </form>
-
-              <div className="mt-8 max-w-3xl space-y-4 rounded-2xl border border-[#111114]/15 bg-[#FFFDF9]/80 p-6 sm:p-8">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-editorial text-xl font-medium">Received Inquiries</h3>
-                    <p className="text-xs text-[#52525B]">
-                      Submissions from the /contact inquiry form.
-                    </p>
-                  </div>
-                  <span className="font-mono-label rounded-full bg-[#FFF6DD] px-3 py-1 text-xs font-medium text-[#785308]">
-                    {inquiries.length} total
-                  </span>
-                </div>
-
-                {inquiriesError && (
-                  <div className="space-y-2 rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
-                    <p>Supabase table &apos;studio_inquiries&apos; note: {inquiriesError}</p>
-                    <pre className="overflow-x-auto rounded bg-white/80 p-2 font-mono text-[10px] text-[#111114]">
-{`create table if not exists public.studio_inquiries (
-  id text primary key,
-  name text not null,
-  email text not null,
-  disciplines jsonb default '[]'::jsonb,
-  timeline text,
-  budget text,
-  message text not null,
-  created_at timestamptz default now()
-);
-alter table public.studio_inquiries enable row level security;
-create policy "Public insert inquiries" on public.studio_inquiries for insert to anon, authenticated with check (true);
-create policy "Admin manage inquiries" on public.studio_inquiries for all to authenticated using (auth.jwt()->>'email' = 'cgsapphire01@gmail.com') with check (auth.jwt()->>'email' = 'cgsapphire01@gmail.com');`}
-                    </pre>
-                  </div>
-                )}
-
-                {inquiries.length === 0 ? (
-                  <p className="rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/60 p-4 text-center text-xs text-[#52525B]">
-                    No inquiries received yet.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {inquiries.map((inq) => (
-                      <div
-                        key={inq.id}
-                        className="rounded-xl border border-[#111114]/12 bg-[#FFF6DD]/60 p-4 text-xs"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-semibold text-[#111114]">{inq.name}</p>
-                            <a
-                              href={`mailto:${inq.email}`}
-                              className="text-[#785308] underline underline-offset-2"
-                            >
-                              {inq.email}
-                            </a>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] text-[#52525B]">
-                              {inq.created_at
-                                ? new Date(inq.created_at).toLocaleString()
-                                : ''}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (supabase) {
-                                  await supabase.from('studio_inquiries').delete().eq('id', inq.id)
-                                }
-                                const next = inquiries.filter((item) => item.id !== inq.id)
-                                setInquiries(next)
-                                try {
-                                  window.localStorage.setItem(
-                                    'cgsapphire_studio_inquiries',
-                                    JSON.stringify(next)
-                                  )
-                                } catch {
-                                  // ignore
-                                }
-                                flashStatus('Inquiry deleted.')
-                              }}
-                              className="cursor-pointer rounded p-1 text-[#991B1B] hover:bg-[#FEE2E2]"
-                              title="Delete inquiry"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                        <p className="mt-2 font-medium text-[#785308]">
-                          {(Array.isArray(inq.disciplines) ? inq.disciplines : []).join(' · ')}{' '}
-                          • {inq.timeline || 'Flexible'} • {inq.budget || 'To Be Discussed'}
-                        </p>
-                        <p className="mt-2 whitespace-pre-line leading-relaxed text-[#3F3F46]">
-                          {inq.message}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              </>
             )}
 
             {/* ACCOUNT & SECURITY */}

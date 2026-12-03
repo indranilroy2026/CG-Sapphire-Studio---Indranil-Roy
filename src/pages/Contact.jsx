@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { ArrowUpRight, Check, Copy, Mail, Send } from 'lucide-react'
 import { CONTACT_UPDATED_EVENT, getContactConfig, saveContactConfig } from '../data/contactConfig'
 import { supabase } from '../lib/supabaseClient'
+import { validateInquiryPayload } from '../utils/inquiryValidation'
 
 const EASE_OUT = [0.22, 1, 0.36, 1]
 
@@ -20,6 +21,7 @@ export default function Contact() {
   const [timeline, setTimeline] = useState('')
   const [budget, setBudget] = useState('')
   const [message, setMessage] = useState('')
+  const [website, setWebsite] = useState('') // honeypot
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitStatus, setSubmitStatus] = useState('') // 'saved' | 'prepared' | ''
@@ -82,13 +84,26 @@ export default function Contact() {
     e.preventDefault()
     if (submitting) return
 
-    if (!name.trim() || !email.trim() || !message.trim()) {
-      setError('Please fill in your name, email address, and project brief.')
+    const validation = validateInquiryPayload({ name, email, message, website })
+    if (validation.isBot) {
+      setSubmitted(true)
+      setSubmitStatus('saved')
       return
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Please enter a valid email address.')
+    if (!validation.ok) {
+      setError(validation.error)
       return
+    }
+
+    try {
+      const lastSent = Number(window.localStorage.getItem('cgsapphire_inquiry_last_sent') || 0)
+      if (lastSent && Date.now() - lastSent < 30000) {
+        const waitSec = Math.ceil((30000 - (Date.now() - lastSent)) / 1000)
+        setError(`Please wait ${waitSec}s before sending another inquiry.`)
+        return
+      }
+    } catch {
+      // ignore
     }
 
     setError('')
@@ -97,11 +112,12 @@ export default function Contact() {
     const inquiryPayload = {
       id: `inq-${Date.now()}`,
       name: name.trim(),
-      email: email.trim(),
-      disciplines: selectedDisciplines.length > 0 ? selectedDisciplines : ['General'],
+      email: email.trim().toLowerCase(),
+      discipline: selectedDisciplines.length > 0 ? selectedDisciplines.join(', ') : 'General',
       timeline: timeline || 'Flexible',
       budget: budget || 'To Be Discussed',
       message: message.trim(),
+      is_read: false,
       created_at: new Date().toISOString(),
     }
 
@@ -118,24 +134,70 @@ export default function Contact() {
     }
 
     try {
-      if (supabase) {
-        const { error: dbError } = await supabase
-          .from('studio_inquiries')
-          .insert(inquiryPayload)
+      let handledByApi = false
+      try {
+        const apiRes = await fetch('/api/inquiry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: inquiryPayload.name,
+            email: inquiryPayload.email,
+            disciplines: selectedDisciplines,
+            discipline: inquiryPayload.discipline,
+            timeline: inquiryPayload.timeline,
+            budget: inquiryPayload.budget,
+            message: inquiryPayload.message,
+            website,
+          }),
+        })
 
-        if (dbError) {
-          setError(
-            `Could not send inquiry (${dbError.message}). Please try again or email ${contactConfig.email} directly.`
-          )
-          setSubmitting(false)
-          return
+        if (apiRes.status !== 404) {
+          const data = await apiRes.json().catch(() => ({}))
+          if (!apiRes.ok) {
+            setError(
+              data?.error ||
+                `Could not send inquiry. Please email ${contactConfig.email} directly.`
+            )
+            setSubmitting(false)
+            return
+          }
+          handledByApi = true
+          try {
+            window.localStorage.setItem('cgsapphire_inquiry_last_sent', String(Date.now()))
+          } catch {
+            // ignore
+          }
+          setSubmitStatus('saved')
+          setSubmitted(true)
         }
-        setSubmitStatus('saved')
-      } else {
-        setSubmitStatus('prepared')
+      } catch {
+        // Fallback to direct Supabase insert when /api/inquiry is unavailable locally
       }
 
-      setSubmitted(true)
+      if (!handledByApi) {
+        if (supabase) {
+          const { error: dbError } = await supabase
+            .from('inquiries')
+            .insert(inquiryPayload)
+
+          if (dbError) {
+            setError(
+              `Could not send inquiry (${dbError.message}). Please try again or email ${contactConfig.email} directly.`
+            )
+            setSubmitting(false)
+            return
+          }
+          try {
+            window.localStorage.setItem('cgsapphire_inquiry_last_sent', String(Date.now()))
+          } catch {
+            // ignore
+          }
+          setSubmitStatus('saved')
+        } else {
+          setSubmitStatus('prepared')
+        }
+        setSubmitted(true)
+      }
     } catch (err) {
       setError(
         err?.message ||
@@ -389,6 +451,17 @@ export default function Contact() {
               </motion.div>
             ) : (
               <form onSubmit={handleSubmit} noValidate className="space-y-8">
+                {/* Honeypot anti-spam field */}
+                <input
+                  type="text"
+                  name="website"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  tabIndex={-1}
+                  autoComplete="off"
+                  aria-hidden="true"
+                  className="hidden"
+                />
                 {/* Name & Email */}
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                   <div>
