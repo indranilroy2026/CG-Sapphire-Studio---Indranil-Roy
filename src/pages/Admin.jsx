@@ -176,6 +176,17 @@ function AdminWorkspace({ user, onSignOut }) {
   const [newPassword, setNewPassword] = useState('')
   const [passwordStatus, setPasswordStatus] = useState('')
 
+  // Inquiries state
+  const [inquiries, setInquiries] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem('cgsapphire_studio_inquiries')
+      return raw ? JSON.parse(raw) : []
+    } catch {
+      return []
+    }
+  })
+  const [inquiriesError, setInquiriesError] = useState('')
+
   const flashStatus = (msg) => {
     setStatusMessage(msg)
     setTimeout(() => setStatusMessage(''), 3400)
@@ -233,6 +244,21 @@ function AdminWorkspace({ user, onSignOut }) {
         }
         if (map) {
           setPortfolioMap(map)
+        }
+      })
+      .catch(() => {})
+
+    supabase
+      .from('studio_inquiries')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (error) {
+          setInquiriesError(error.message)
+          return
+        }
+        if (Array.isArray(data)) {
+          setInquiries(data)
         }
       })
       .catch(() => {})
@@ -2262,6 +2288,7 @@ function AdminWorkspace({ user, onSignOut }) {
 
             {/* AVAILABILITY & CONTACT */}
             {activeNav === 'contact' && (
+              <>
               <form
                 onSubmit={persistContact}
                 className="max-w-3xl space-y-6 rounded-2xl border border-[#111114]/15 bg-[#FFFDF9]/80 p-6 sm:p-8"
@@ -2360,6 +2387,106 @@ function AdminWorkspace({ user, onSignOut }) {
                   <span>Save Contact &amp; Availability</span>
                 </button>
               </form>
+
+              <div className="mt-8 max-w-3xl space-y-4 rounded-2xl border border-[#111114]/15 bg-[#FFFDF9]/80 p-6 sm:p-8">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-editorial text-xl font-medium">Received Inquiries</h3>
+                    <p className="text-xs text-[#52525B]">
+                      Submissions from the /contact inquiry form.
+                    </p>
+                  </div>
+                  <span className="font-mono-label rounded-full bg-[#FFF6DD] px-3 py-1 text-xs font-medium text-[#785308]">
+                    {inquiries.length} total
+                  </span>
+                </div>
+
+                {inquiriesError && (
+                  <div className="space-y-2 rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
+                    <p>Supabase table &apos;studio_inquiries&apos; note: {inquiriesError}</p>
+                    <pre className="overflow-x-auto rounded bg-white/80 p-2 font-mono text-[10px] text-[#111114]">
+{`create table if not exists public.studio_inquiries (
+  id text primary key,
+  name text not null,
+  email text not null,
+  disciplines jsonb default '[]'::jsonb,
+  timeline text,
+  budget text,
+  message text not null,
+  created_at timestamptz default now()
+);
+alter table public.studio_inquiries enable row level security;
+create policy "Public insert inquiries" on public.studio_inquiries for insert to anon, authenticated with check (true);
+create policy "Admin manage inquiries" on public.studio_inquiries for all to authenticated using (auth.jwt()->>'email' = 'cgsapphire01@gmail.com') with check (auth.jwt()->>'email' = 'cgsapphire01@gmail.com');`}
+                    </pre>
+                  </div>
+                )}
+
+                {inquiries.length === 0 ? (
+                  <p className="rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/60 p-4 text-center text-xs text-[#52525B]">
+                    No inquiries received yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {inquiries.map((inq) => (
+                      <div
+                        key={inq.id}
+                        className="rounded-xl border border-[#111114]/12 bg-[#FFF6DD]/60 p-4 text-xs"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-[#111114]">{inq.name}</p>
+                            <a
+                              href={`mailto:${inq.email}`}
+                              className="text-[#785308] underline underline-offset-2"
+                            >
+                              {inq.email}
+                            </a>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-[#52525B]">
+                              {inq.created_at
+                                ? new Date(inq.created_at).toLocaleString()
+                                : ''}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (supabase) {
+                                  await supabase.from('studio_inquiries').delete().eq('id', inq.id)
+                                }
+                                const next = inquiries.filter((item) => item.id !== inq.id)
+                                setInquiries(next)
+                                try {
+                                  window.localStorage.setItem(
+                                    'cgsapphire_studio_inquiries',
+                                    JSON.stringify(next)
+                                  )
+                                } catch {
+                                  // ignore
+                                }
+                                flashStatus('Inquiry deleted.')
+                              }}
+                              className="cursor-pointer rounded p-1 text-[#991B1B] hover:bg-[#FEE2E2]"
+                              title="Delete inquiry"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="mt-2 font-medium text-[#785308]">
+                          {(Array.isArray(inq.disciplines) ? inq.disciplines : []).join(' · ')}{' '}
+                          • {inq.timeline || 'Flexible'} • {inq.budget || 'To Be Discussed'}
+                        </p>
+                        <p className="mt-2 whitespace-pre-line leading-relaxed text-[#3F3F46]">
+                          {inq.message}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              </>
             )}
 
             {/* ACCOUNT & SECURITY */}

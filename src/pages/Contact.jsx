@@ -21,6 +21,8 @@ export default function Contact() {
   const [budget, setBudget] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitStatus, setSubmitStatus] = useState('') // 'saved' | 'prepared' | ''
   const [submitted, setSubmitted] = useState(false)
   const [copied, setCopied] = useState(false)
   const [copiedWhatsapp, setCopiedWhatsapp] = useState(false)
@@ -76,8 +78,10 @@ export default function Contact() {
     }
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    if (submitting) return
+
     if (!name.trim() || !email.trim() || !message.trim()) {
       setError('Please fill in your name, email address, and project brief.')
       return
@@ -86,8 +90,60 @@ export default function Contact() {
       setError('Please enter a valid email address.')
       return
     }
+
     setError('')
-    setSubmitted(true)
+    setSubmitting(true)
+
+    const inquiryPayload = {
+      id: `inq-${Date.now()}`,
+      name: name.trim(),
+      email: email.trim(),
+      disciplines: selectedDisciplines.length > 0 ? selectedDisciplines : ['General'],
+      timeline: timeline || 'Flexible',
+      budget: budget || 'To Be Discussed',
+      message: message.trim(),
+      created_at: new Date().toISOString(),
+    }
+
+    try {
+      const existing = JSON.parse(
+        window.localStorage.getItem('cgsapphire_studio_inquiries') || '[]'
+      )
+      window.localStorage.setItem(
+        'cgsapphire_studio_inquiries',
+        JSON.stringify([inquiryPayload, ...(Array.isArray(existing) ? existing : [])].slice(0, 50))
+      )
+    } catch {
+      // ignore localStorage quota errors
+    }
+
+    try {
+      if (supabase) {
+        const { error: dbError } = await supabase
+          .from('studio_inquiries')
+          .insert(inquiryPayload)
+
+        if (dbError) {
+          setError(
+            `Could not send inquiry (${dbError.message}). Please try again or email ${contactConfig.email} directly.`
+          )
+          setSubmitting(false)
+          return
+        }
+        setSubmitStatus('saved')
+      } else {
+        setSubmitStatus('prepared')
+      }
+
+      setSubmitted(true)
+    } catch (err) {
+      setError(
+        err?.message ||
+          `Failed to send inquiry. Please email ${contactConfig.email} directly.`
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleReset = () => {
@@ -98,6 +154,7 @@ export default function Contact() {
     setBudget('')
     setMessage('')
     setError('')
+    setSubmitStatus('')
     setSubmitted(false)
   }
 
@@ -301,14 +358,15 @@ export default function Contact() {
                 className="rounded-xl border border-[#111114]/12 bg-[#FFF6DD] p-6 sm:p-8"
               >
                 <p className="font-mono-label text-xs tracking-[0.2em] text-[#785308] uppercase">
-                  INQUIRY PREPARED
+                  {submitStatus === 'saved' ? 'INQUIRY RECEIVED' : 'INQUIRY PREPARED'}
                 </p>
                 <h2 className="font-editorial mt-2 text-3xl font-medium text-[#111114]">
                   Thank you, {name.trim()}.
                 </h2>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#3F3F46] md:text-base">
-                  Your project details are ready. Send them directly through your email client
-                  below, or submit another brief.
+                  {submitStatus === 'saved'
+                    ? `Your inquiry has been saved and sent to CG Sapphire Studio. ${contactConfig.responseTime || 'We typically reply within 24–48 hrs'}. You can also send a copy via your email client below.`
+                    : 'Your project details are ready. Send them directly through your email client below, or submit another brief.'}
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -472,10 +530,11 @@ export default function Contact() {
                 <div>
                   <button
                     type="submit"
-                    className="inline-flex cursor-pointer items-center gap-2.5 rounded-full bg-[#FFE7A0] px-7 py-3 text-sm font-medium text-[#111114] shadow-[0_4px_14px_rgba(217,165,58,0.28)] transition-colors duration-200 hover:bg-[#FFECB5]"
+                    disabled={submitting}
+                    className="inline-flex cursor-pointer items-center gap-2.5 rounded-full bg-[#FFE7A0] px-7 py-3 text-sm font-medium text-[#111114] shadow-[0_4px_14px_rgba(217,165,58,0.28)] transition-colors duration-200 hover:bg-[#FFECB5] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Send className="h-4 w-4" />
-                    <span>Send Inquiry</span>
+                    <span>{submitting ? 'Sending Inquiry...' : 'Send Inquiry'}</span>
                   </button>
                 </div>
               </form>
