@@ -24,12 +24,41 @@ export const DEFAULT_SITE_SETTINGS = {
       'Portfolio of Indranil Roy & CG Sapphire Studio across CGI/VFX Post Production, Cinematography, Electronics & Hardware Engineering, and Web Development.',
     keywords: 'Indranil Roy, CG Sapphire Studio, CGI, VFX, 3D Animation, Electronics, Web Development',
     pageOverrides: {
-      '/': { title: 'Indranil Roy — CG Sapphire Studio', description: '' },
-      '/post-production': { title: 'Post Production — CG Sapphire Studio', description: '' },
-      '/production': { title: 'Production — CG Sapphire Studio', description: '' },
-      '/electronics': { title: 'Electronics — CG Sapphire Studio', description: '' },
-      '/web-development': { title: 'Web Dev — CG Sapphire Studio', description: '' },
-      '/contact': { title: 'Contact — CG Sapphire Studio', description: '' },
+      '/': {
+        title: 'Indranil Roy — CG Sapphire Studio',
+        description:
+          'Portfolio of Indranil Roy & CG Sapphire Studio across CGI/VFX Post Production, Cinematography, Electronics & Hardware Engineering, and Web Development.',
+      },
+      '/post-production': {
+        title: 'Post Production — CG Sapphire Studio',
+        description:
+          'CGI, VFX, 3D animation, architectural visualization, and video editing work by Indranil Roy at CG Sapphire Studio.',
+      },
+      '/production': {
+        title: 'Production — CG Sapphire Studio',
+        description:
+          'Cinematography, videography, and photography reels produced by Indranil Roy at CG Sapphire Studio.',
+      },
+      '/electronics': {
+        title: 'Electronics — CG Sapphire Studio',
+        description:
+          'Embedded systems, robotics, UAV/drones, custom PCB design, and CAD engineering builds by Indranil Roy.',
+      },
+      '/web-development': {
+        title: 'Web Dev — CG Sapphire Studio',
+        description:
+          'Interactive websites, web applications, frontend architecture, and studio pipeline tools by Indranil Roy.',
+      },
+      '/cv-documents': {
+        title: 'CV & Documents — CG Sapphire Studio',
+        description:
+          'Curriculum Vitae and technical profile documents for Indranil Roy at CG Sapphire Studio.',
+      },
+      '/contact': {
+        title: 'Contact — CG Sapphire Studio',
+        description:
+          'Get in touch with Indranil Roy and CG Sapphire Studio for commissions, collaborations, and project inquiries.',
+      },
     },
   },
   home_content: {

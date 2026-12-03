@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Film, Image as ImageIcon, Play, X } from 'lucide-react'
+import { useSiteSettings } from '../data/siteSettingsStore'
 import {
   extractYouTubeId,
   getVideoEmbedInfo,
@@ -120,11 +121,33 @@ export default function DisciplineProjectDetail({
 }) {
   const { slug } = useParams()
   const [videoFailed, setVideoFailed] = useState(false)
+  const { site_seo: siteSeo } = useSiteSettings()
 
   const project = useMemo(
     () => projects.find((p) => p.slug === slug),
     [projects, slug]
   )
+
+  useEffect(() => {
+    if (!project) return
+    const template = siteSeo?.titleTemplate || '%s — CG Sapphire Studio'
+    document.title = template.includes('%s')
+      ? template.replace('%s', project.title)
+      : `${project.title} — CG Sapphire Studio`
+
+    const desc = project.summary || project.description || siteSeo?.metaDescription || ''
+    if (desc) {
+      let meta = document.querySelector('meta[name="description"]')
+      if (meta) {
+        meta.setAttribute('content', desc)
+      } else {
+        meta = document.createElement('meta')
+        meta.name = 'description'
+        meta.content = desc
+        document.head.appendChild(meta)
+      }
+    }
+  }, [project, siteSeo])
 
   const similarProjects = useMemo(() => {
     if (!project) return []

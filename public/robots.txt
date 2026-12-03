@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+
+# Update domain below if a custom domain is connected
+Sitemap: https://cg-sapphire-studio.vercel.app/sitemap.xml

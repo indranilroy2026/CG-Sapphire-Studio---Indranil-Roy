@@ -28,29 +28,47 @@ function ScrollToTop() {
   return null
 }
 
+function upsertMetaTag(name, content) {
+  if (!content || typeof document === 'undefined') return
+  let tag = document.querySelector(`meta[name="${name}"]`)
+  if (tag) {
+    tag.setAttribute('content', content)
+  } else {
+    tag = document.createElement('meta')
+    tag.name = name
+    tag.content = content
+    document.head.appendChild(tag)
+  }
+}
+
 function SiteHeadSync() {
   const { pathname } = useLocation()
   const settings = useSiteSettings()
 
   useEffect(() => {
+    const isAdmin = pathname.startsWith('/admin')
+    upsertMetaTag('robots', isAdmin ? 'noindex, nofollow' : 'index, follow')
+
+    if (isAdmin) {
+      document.title = 'Admin — CG Sapphire Studio'
+      return
+    }
+
+    const isProjectDetail = /^\/(?:post-production|production|electronics|web-dev|web-development)\/[^/]+/.test(
+      pathname
+    )
+    if (isProjectDetail) return
+
     const seo = settings.site_seo
     if (!seo) return
-    const override = seo.pageOverrides?.[pathname]
+    const normalizedPath =
+      pathname === '/cv' ? '/cv-documents' : pathname === '/web-dev' ? '/web-development' : pathname
+    const override = seo.pageOverrides?.[normalizedPath]
     const nextTitle = override?.title || seo.defaultTitle
     if (nextTitle) document.title = nextTitle
 
-    const metaDesc = document.querySelector('meta[name="description"]')
     const descContent = override?.description || seo.metaDescription
-    if (descContent) {
-      if (metaDesc) {
-        metaDesc.setAttribute('content', descContent)
-      } else {
-        const meta = document.createElement('meta')
-        meta.name = 'description'
-        meta.content = descContent
-        document.head.appendChild(meta)
-      }
-    }
+    upsertMetaTag('description', descContent)
   }, [pathname, settings])
 
   return null
