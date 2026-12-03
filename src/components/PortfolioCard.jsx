@@ -53,6 +53,7 @@ export default function PortfolioCard({ project, basePath }) {
             src={project.thumbnailUrl}
             alt={project.title}
             loading="lazy"
+            decoding="async"
             onError={() => setImgFailed(true)}
             className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
           />

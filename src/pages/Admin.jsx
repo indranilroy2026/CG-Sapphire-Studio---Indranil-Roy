@@ -51,6 +51,7 @@ import {
   saveSiteSettings,
 } from '../data/siteSettingsStore'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
+import { optimizeImageForUpload } from '../lib/mediaUtils'
 
 const SIDEBAR_GROUPS = [
   {
@@ -470,7 +471,11 @@ function AdminWorkspace({ user, onSignOut }) {
     setDeletingMediaPath('')
   }
 
-  const handleUploadAsset = async (e, folder = 'library') => {
+  const handleUploadAsset = async (
+    e,
+    folder = 'library',
+    { maxWidth = 1600, quality = 0.84 } = {}
+  ) => {
     const file = e.target.files?.[0]
     if (!file) return ''
     if (!supabase) {
@@ -483,10 +488,11 @@ function AdminWorkspace({ user, onSignOut }) {
     setMediaError('')
     let url = ''
 
-    const safeName = `${folder}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
-    const { error } = await supabase.storage.from('studio-media').upload(safeName, file, {
+    const preparedFile = await optimizeImageForUpload(file, { maxWidth, quality })
+    const safeName = `${folder}/${Date.now()}-${preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+    const { error } = await supabase.storage.from('studio-media').upload(safeName, preparedFile, {
       upsert: true,
-      contentType: file.type || undefined,
+      contentType: preparedFile.type || undefined,
     })
     if (error) {
       const msg = error.message.toLowerCase().includes('bucket')
@@ -1199,6 +1205,127 @@ function AdminWorkspace({ user, onSignOut }) {
                         />
                       </label>
                     ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="font-mono-label block text-xs tracking-[0.16em] text-[#785308] uppercase">
+                    Hero Media (Portrait &amp; Background)
+                  </span>
+                  <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {[
+                      {
+                        field: 'heroImageUrl',
+                        label: 'Hero Image (Portrait)',
+                        fallbackPreview: '/images/hero-desktop.webp',
+                        maxWidth: 1600,
+                        quality: 0.85,
+                      },
+                      {
+                        field: 'heroBgImageUrl',
+                        label: 'Hero Background Image',
+                        fallbackPreview: '/images/hero-bg-desktop.webp',
+                        maxWidth: 2560,
+                        quality: 0.85,
+                      },
+                    ].map((heroField) => {
+                      const currentUrl = siteSettings.home_content[heroField.field] || ''
+                      const imageAssets = mediaAssets.filter((a) => !a.isVideo)
+                      return (
+                        <div
+                          key={heroField.field}
+                          className="space-y-3 rounded-xl border border-[#111114]/12 bg-[#FFF6DD]/70 p-4"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[#111114]">
+                              {heroField.label}
+                            </span>
+                            {currentUrl && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextHome = {
+                                    ...siteSettings.home_content,
+                                    [heroField.field]: '',
+                                  }
+                                  persistSettingKey(
+                                    'home_content',
+                                    nextHome,
+                                    `${heroField.label} reset to default.`
+                                  )
+                                }}
+                                className="cursor-pointer text-[11px] font-medium text-[#991B1B] hover:underline"
+                              >
+                                Reset to Default
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="aspect-video w-full overflow-hidden rounded-lg border border-[#111114]/10 bg-[#E5E8EC]">
+                            <img
+                              src={currentUrl || heroField.fallbackPreview}
+                              alt={heroField.label}
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FFE7A0] px-3.5 py-1.5 text-xs font-medium hover:bg-[#FFECB5]">
+                              <Upload className="h-3.5 w-3.5" />
+                              <span>{uploadingMedia ? 'Uploading...' : 'Upload Image'}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={async (e) => {
+                                  const url = await handleUploadAsset(e, 'hero', {
+                                    maxWidth: heroField.maxWidth,
+                                    quality: heroField.quality,
+                                  })
+                                  if (url) {
+                                    const nextHome = {
+                                      ...siteSettings.home_content,
+                                      [heroField.field]: url,
+                                    }
+                                    await persistSettingKey(
+                                      'home_content',
+                                      nextHome,
+                                      `${heroField.label} updated.`
+                                    )
+                                  }
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+
+                            {imageAssets.length > 0 && (
+                              <select
+                                value={currentUrl}
+                                onChange={(e) => {
+                                  const nextUrl = e.target.value
+                                  const nextHome = {
+                                    ...siteSettings.home_content,
+                                    [heroField.field]: nextUrl,
+                                  }
+                                  persistSettingKey(
+                                    'home_content',
+                                    nextHome,
+                                    `${heroField.label} updated.`
+                                  )
+                                }}
+                                className="max-w-[180px] rounded-full border border-[#111114]/15 bg-[#FFFDF9] px-3 py-1.5 text-xs focus:outline-none"
+                              >
+                                <option value="">Select from Media Library...</option>
+                                {imageAssets.map((asset) => (
+                                  <option key={asset.id} value={asset.url}>
+                                    {asset.name}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
 

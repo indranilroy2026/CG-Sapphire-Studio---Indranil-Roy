@@ -1,14 +1,15 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import DisciplineGallery from './components/DisciplineGallery'
-import DisciplineProjectDetail from './components/DisciplineProjectDetail'
 import Home from './pages/Home'
 import PostProduction from './pages/PostProduction'
-import PostProductionProject from './pages/PostProductionProject'
 import Contact from './pages/Contact'
-import Admin from './pages/Admin'
+
+const DisciplineProjectDetail = lazy(() => import('./components/DisciplineProjectDetail'))
+const PostProductionProject = lazy(() => import('./pages/PostProductionProject'))
+const Admin = lazy(() => import('./pages/Admin'))
 import { productionConfig } from './data/productionWork'
 import { electronicsConfig } from './data/electronicsWork'
 import { webDevConfig } from './data/webDevWork'
@@ -96,7 +97,14 @@ function AppShell() {
       <ScrollToTop />
       <SiteHeadSync />
       {!isAdminRoute && <Navbar />}
-      <Routes>
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-[#F5F2EB] text-xs tracking-[0.2em] text-[#52525B] uppercase">
+            Loading...
+          </div>
+        }
+      >
+        <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/cv" element={<Home openCvOnMount />} />
         <Route path="/cv-documents" element={<Home openCvOnMount />} />
@@ -190,7 +198,8 @@ function AppShell() {
 
         <Route path="/contact" element={withFooter(<Contact />)} />
         <Route path="/admin/*" element={<Admin />} />
-      </Routes>
+        </Routes>
+      </Suspense>
     </>
   )
 }

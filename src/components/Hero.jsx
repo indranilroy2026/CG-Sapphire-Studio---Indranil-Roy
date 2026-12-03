@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { useSiteSettings } from '../data/siteSettingsStore'
 
 // ============================================================================
 // BACKGROUND IMAGE ANCHOR POINT — Edit X% / Y% values below:
@@ -92,6 +93,10 @@ const ANCHOR_ML = { left: '0', center: 'auto', right: 'auto' }
 const ANCHOR_MR = { left: 'auto', center: 'auto', right: '0' }
 
 export default function Hero() {
+  const { home_content: homeContent } = useSiteSettings()
+  const customHeroImageUrl = homeContent?.heroImageUrl || ''
+  const customHeroBgImageUrl = homeContent?.heroBgImageUrl || ''
+
   const handleExploreClick = () => {
     const workEl = document.getElementById('work')
     if (workEl) {
@@ -105,24 +110,14 @@ export default function Hero() {
       className="relative flex min-h-[100svh] w-full flex-col justify-start gap-2 overflow-hidden bg-[#E5E8EC] sm:gap-7 lg:landscape:min-h-screen lg:landscape:flex-row lg:landscape:items-center lg:landscape:gap-0"
     >
       {/* LAYER 1: Static Background Artwork Plate (z-0) */}
-      <picture className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none">
-        <source
-          media="(max-width: 767px)"
-          srcSet="/images/hero-bg-mobile.webp"
-          type="image/webp"
-        />
-        <source
-          media="(min-width: 768px)"
-          srcSet="/images/hero-bg-desktop.webp"
-          type="image/webp"
-        />
+      {customHeroBgImageUrl ? (
         <img
-          src="/images/hero-bg.png"
+          src={customHeroBgImageUrl}
           alt=""
           aria-hidden="true"
           fetchPriority="high"
           decoding="sync"
-          className="hero-bg-anchor h-full w-full object-cover"
+          className="hero-bg-anchor pointer-events-none absolute inset-0 z-0 h-full w-full object-cover select-none"
           style={{
             '--bg-anchor-mobile': HERO_BG.mobile.anchor,
             '--bg-scale-mobile': HERO_BG.mobile.scale,
@@ -132,7 +127,36 @@ export default function Hero() {
             '--bg-scale-desktop': HERO_BG.desktop.scale,
           }}
         />
-      </picture>
+      ) : (
+        <picture className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none">
+          <source
+            media="(max-width: 767px)"
+            srcSet="/images/hero-bg-mobile.webp"
+            type="image/webp"
+          />
+          <source
+            media="(min-width: 768px)"
+            srcSet="/images/hero-bg-desktop.webp"
+            type="image/webp"
+          />
+          <img
+            src="/images/hero-bg.png"
+            alt=""
+            aria-hidden="true"
+            fetchPriority="high"
+            decoding="sync"
+            className="hero-bg-anchor h-full w-full object-cover"
+            style={{
+              '--bg-anchor-mobile': HERO_BG.mobile.anchor,
+              '--bg-scale-mobile': HERO_BG.mobile.scale,
+              '--bg-anchor-tablet': HERO_BG.tablet.anchor,
+              '--bg-scale-tablet': HERO_BG.tablet.scale,
+              '--bg-anchor-desktop': HERO_BG.desktop.anchor,
+              '--bg-scale-desktop': HERO_BG.desktop.scale,
+            }}
+          />
+        </picture>
+      )}
 
       {/* Top misty-silver legibility gradient for stacked/portrait views */}
       <div
@@ -265,19 +289,9 @@ export default function Hero() {
 
       {/* LAYER 2: Foreground Cutout Portrait (z-10) */}
       <div className="pointer-events-none relative z-10 flex w-full flex-1 items-end justify-center select-none lg:landscape:static lg:landscape:w-auto lg:landscape:flex-none">
-        <picture className="pointer-events-none flex justify-center select-none lg:landscape:block">
-          <source
-            media="(max-width: 767px)"
-            srcSet="/images/hero-mobile.webp"
-            type="image/webp"
-          />
-          <source
-            media="(min-width: 768px)"
-            srcSet="/images/hero-desktop.webp"
-            type="image/webp"
-          />
+        {customHeroImageUrl ? (
           <img
-            src="/images/hero.png"
+            src={customHeroImageUrl}
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
@@ -303,7 +317,47 @@ export default function Hero() {
               '--portrait-y-desktop': HERO_PORTRAIT.desktop.offsetY,
             }}
           />
-        </picture>
+        ) : (
+          <picture className="pointer-events-none flex justify-center select-none lg:landscape:block">
+            <source
+              media="(max-width: 767px)"
+              srcSet="/images/hero-mobile.webp"
+              type="image/webp"
+            />
+            <source
+              media="(min-width: 768px)"
+              srcSet="/images/hero-desktop.webp"
+              type="image/webp"
+            />
+            <img
+              src="/images/hero.png"
+              alt="Indranil Roy"
+              fetchPriority="high"
+              decoding="sync"
+              className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)]"
+              style={{
+                '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
+                '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
+                '--portrait-max-h-mobile': HERO_PORTRAIT.mobile.maxHeight,
+                '--portrait-pos-mobile': HERO_PORTRAIT.mobile.anchor,
+                '--portrait-x-mobile': HERO_PORTRAIT.mobile.offsetX,
+                '--portrait-y-mobile': HERO_PORTRAIT.mobile.offsetY,
+                '--portrait-w-tablet': HERO_PORTRAIT.tablet.width,
+                '--portrait-max-w-tablet': HERO_PORTRAIT.tablet.maxWidth,
+                '--portrait-max-h-tablet': HERO_PORTRAIT.tablet.maxHeight,
+                '--portrait-pos-tablet': HERO_PORTRAIT.tablet.anchor,
+                '--portrait-x-tablet': HERO_PORTRAIT.tablet.offsetX,
+                '--portrait-y-tablet': HERO_PORTRAIT.tablet.offsetY,
+                '--portrait-right-desktop': HERO_PORTRAIT.desktop.right,
+                '--portrait-h-desktop': HERO_PORTRAIT.desktop.height,
+                '--portrait-max-h-desktop': HERO_PORTRAIT.desktop.maxHeight,
+                '--portrait-pos-desktop': HERO_PORTRAIT.desktop.anchor,
+                '--portrait-x-desktop': HERO_PORTRAIT.desktop.offsetX,
+                '--portrait-y-desktop': HERO_PORTRAIT.desktop.offsetY,
+              }}
+            />
+          </picture>
+        )}
       </div>
     </section>
   )

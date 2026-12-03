@@ -44,6 +44,8 @@ export const DEFAULT_SITE_SETTINGS = {
     showFooter: true,
     showElectronics: true,
     showWebDev: true,
+    heroImageUrl: '',
+    heroBgImageUrl: '',
   },
   discipline_taxonomies: {
     'post-production': {

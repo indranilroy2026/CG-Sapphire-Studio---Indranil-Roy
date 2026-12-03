@@ -15,6 +15,7 @@ import {
 import { DISCIPLINE_KEYS } from '../data/portfolioStore'
 import { getVideoEmbedInfo, getYouTubeThumbnailUrl } from '../lib/mediaUtils'
 import { supabase } from '../lib/supabaseClient'
+import { optimizeImageForUpload } from '../lib/mediaUtils'
 import RichTextEditor from './RichTextEditor'
 
 function formatSecondsToMMSS(sec) {
@@ -142,10 +143,14 @@ export default function AdminProjectEditor({
 
     setUploadingTarget(targetKey)
     try {
-      const safeName = `${folder}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
-      const { error } = await supabase.storage.from('studio-media').upload(safeName, file, {
+      const preparedFile = await optimizeImageForUpload(file, {
+        maxWidth: 1600,
+        quality: 0.84,
+      })
+      const safeName = `${folder}/${Date.now()}-${preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+      const { error } = await supabase.storage.from('studio-media').upload(safeName, preparedFile, {
         upsert: true,
-        contentType: file.type || undefined,
+        contentType: preparedFile.type || undefined,
       })
 
       if (error) {

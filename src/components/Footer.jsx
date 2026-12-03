@@ -135,14 +135,16 @@ export default function Footer() {
                     Selected Work
                   </a>
                 </li>
-                <li>
-                  <Link
-                    to="/cv-documents"
-                    className="text-sm text-[#D4D4D8] transition-colors hover:text-white"
-                  >
-                    CV &amp; Documents
-                  </Link>
-                </li>
+                {homeContent?.showCvStrip !== false && (
+                  <li>
+                    <Link
+                      to="/cv-documents"
+                      className="text-sm text-[#D4D4D8] transition-colors hover:text-white"
+                    >
+                      CV &amp; Documents
+                    </Link>
+                  </li>
+                )}
                 <li>
                   <Link
                     to="/contact"

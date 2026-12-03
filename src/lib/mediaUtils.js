@@ -97,3 +97,71 @@ export function sanitizeRichHtml(input = '') {
   return doc.body.innerHTML
 }
 
+export async function optimizeImageForUpload(
+  file,
+  { maxWidth = 1600, quality = 0.84 } = {}
+) {
+  if (
+    !file ||
+    typeof window === 'undefined' ||
+    !file.type?.startsWith('image/') ||
+    file.type === 'image/gif' ||
+    file.type === 'image/svg+xml'
+  ) {
+    return file
+  }
+
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = reject
+      el.src = objectUrl
+    })
+
+    const shouldResize = img.width > maxWidth
+    const targetWidth = shouldResize ? maxWidth : img.width
+    const targetHeight = shouldResize
+      ? Math.max(1, Math.round((img.height * maxWidth) / img.width))
+      : img.height
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetWidth
+    canvas.height = targetHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight)
+
+    const toBlobAsync = (mime) =>
+      new Promise((resolve) => canvas.toBlob(resolve, mime, quality))
+
+    let blob = await toBlobAsync('image/webp')
+    let ext = 'webp'
+    let mime = 'image/webp'
+
+    if (!blob) {
+      blob = await toBlobAsync('image/jpeg')
+      ext = 'jpg'
+      mime = 'image/jpeg'
+    }
+
+    if (!blob) return file
+
+    if (!shouldResize && blob.size >= file.size) {
+      return file
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, '')
+    return new File([blob], `${baseName}.${ext}`, {
+      type: mime,
+      lastModified: Date.now(),
+    })
+  } catch {
+    return file
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
