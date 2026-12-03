@@ -3,7 +3,11 @@ import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Film, Image as ImageIcon, Play, X } from 'lucide-react'
 import { usePortfolioProjects } from '../data/portfolioStore'
-import { getVideoEmbedInfo, sanitizeRichHtml } from '../lib/mediaUtils'
+import {
+  extractYouTubeId,
+  getVideoEmbedInfo,
+  sanitizeRichHtml,
+} from '../lib/mediaUtils'
 import PostProductionCard from '../components/PostProductionCard'
 
 const EASE_OUT = [0.22, 1, 0.36, 1]
@@ -194,20 +198,18 @@ export default function PostProductionProject() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, ease: EASE_OUT }}
-          className="relative aspect-video w-full overflow-hidden border border-[#111114]/12 bg-[#141418]"
+          className="relative aspect-video w-full overflow-hidden rounded-lg border border-[#111114]/12 bg-[#141418]"
         >
           {(() => {
-            const embed = getVideoEmbedInfo(project.videoUrl)
-            if (embed.kind === 'iframe') {
-              return (
-                <iframe
-                  src={embed.src}
-                  title={project.title}
-                  className="h-full w-full border-0"
-                  allowFullScreen
-                />
-              )
-            }
+            const rawVideoUrl =
+              project.videoUrl ||
+              project.video ||
+              project.previewVideo ||
+              project.hoverHighlight?.previewVideoUrl ||
+              ''
+            const embed = getVideoEmbedInfo(rawVideoUrl)
+            const ytId = extractYouTubeId(rawVideoUrl)
+
             if (embed.kind === 'video' && !videoFailed) {
               return (
                 <video
@@ -216,9 +218,43 @@ export default function PostProductionProject() {
                   poster={project.thumbnailUrl || undefined}
                   controls
                   playsInline
+                  autoPlay
+                  muted
                   preload="metadata"
                   onError={() => setVideoFailed(true)}
-                  className="h-full w-full object-contain"
+                  className="h-full w-full object-cover"
+                />
+              )
+            }
+            if (ytId) {
+              return (
+                <iframe
+                  key={ytId}
+                  src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`}
+                  title={project.title}
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  className="h-full w-full scale-100 border-0"
+                  allowFullScreen
+                />
+              )
+            }
+            if (embed.kind === 'iframe') {
+              return (
+                <iframe
+                  src={embed.src}
+                  title={project.title}
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  className="h-full w-full scale-100 border-0"
+                  allowFullScreen
+                />
+              )
+            }
+            if (project.thumbnailUrl) {
+              return (
+                <img
+                  src={project.thumbnailUrl}
+                  alt={project.title}
+                  className="h-full w-full object-cover"
                 />
               )
             }
