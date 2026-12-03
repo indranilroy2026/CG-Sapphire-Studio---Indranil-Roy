@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { ArrowUpRight, Check, Copy, Mail, Send } from 'lucide-react'
 import { CONTACT_UPDATED_EVENT, getContactConfig, saveContactConfig } from '../data/contactConfig'
+import { useSiteSettings } from '../data/siteSettingsStore'
 import { supabase } from '../lib/supabaseClient'
 import { validateInquiryPayload } from '../utils/inquiryValidation'
 
@@ -15,9 +16,30 @@ const STATUS_DOT = {
 
 export default function Contact() {
   const [contactConfig, setContactConfig] = useState(() => getContactConfig())
+  const { home_content: homeContent } = useSiteSettings()
+
+  const visibleDisciplines = (contactConfig.disciplines || []).filter((item) => {
+    const lower = item.toLowerCase()
+    if (lower === 'electronics' && homeContent?.showElectronics === false) return false
+    if ((lower === 'web dev' || lower === 'web development') && homeContent?.showWebDev === false) {
+      return false
+    }
+    return true
+  })
+
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [selectedDisciplines, setSelectedDisciplines] = useState(['Post Production'])
+  const [selectedDisciplines, setSelectedDisciplines] = useState(() =>
+    visibleDisciplines.length > 0 ? [visibleDisciplines[0]] : ['Post Production']
+  )
+
+  useEffect(() => {
+    setSelectedDisciplines((prev) => {
+      const filtered = prev.filter((d) => visibleDisciplines.includes(d))
+      if (filtered.length > 0) return filtered
+      return visibleDisciplines.length > 0 ? [visibleDisciplines[0]] : []
+    })
+  }, [homeContent?.showElectronics, homeContent?.showWebDev, contactConfig.disciplines])
   const [timeline, setTimeline] = useState('')
   const [budget, setBudget] = useState('')
   const [message, setMessage] = useState('')
@@ -496,7 +518,7 @@ export default function Contact() {
                     Discipline / Scope
                   </span>
                   <div className="mt-3 flex flex-wrap gap-2.5">
-                    {contactConfig.disciplines.map((item) => {
+                    {visibleDisciplines.map((item) => {
                       const isSelected = selectedDisciplines.includes(item)
                       return (
                         <button

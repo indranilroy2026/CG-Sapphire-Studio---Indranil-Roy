@@ -140,30 +140,133 @@ export default async function handler(req, res) {
     console.warn('[api/inquiry]', emailWarning)
   } else {
     try {
+      const disciplinePills = inquiryRecord.discipline
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean)
+        .map(
+          (d) =>
+            `<span style="display:inline-block;margin:0 6px 6px 0;padding:5px 12px;border-radius:9999px;background-color:#F6D983;color:#111114;font-size:12px;font-weight:600;letter-spacing:0.03em;">${escapeHtml(d)}</span>`
+        )
+        .join('')
+
+      const replySubject = encodeURIComponent('Re: CG Sapphire Studio Inquiry')
+      const replyHref = `mailto:${encodeURIComponent(inquiryRecord.email)}?subject=${replySubject}`
+
       const textBody = [
-        `New Project Inquiry — CG Sapphire Studio`,
+        `CG SAPPHIRE STUDIO // NEW CLIENT INQUIRY`,
+        `New inquiry from ${inquiryRecord.name}`,
         ``,
-        `Name: ${inquiryRecord.name}`,
-        `Email: ${inquiryRecord.email}`,
-        `Discipline: ${inquiryRecord.discipline}`,
-        `Timeline: ${inquiryRecord.timeline}`,
-        `Budget: ${inquiryRecord.budget}`,
+        `Client Name: ${inquiryRecord.name}`,
+        `Client Email: ${inquiryRecord.email}`,
+        `Discipline / Scope: ${inquiryRecord.discipline}`,
+        `Target Timeline: ${inquiryRecord.timeline}`,
+        `Estimated Budget: ${inquiryRecord.budget}`,
         ``,
-        `Brief:`,
+        `PROJECT BRIEF / MESSAGE`,
+        `-----------------------`,
         inquiryRecord.message,
+        ``,
+        `Reply directly to: ${inquiryRecord.email}`,
       ].join('\n')
 
       const htmlBody = `
-        <div style="font-family:Inter,Arial,sans-serif;color:#111114;line-height:1.6;max-width:600px;">
-          <p style="font-size:11px;letter-spacing:0.18em;color:#785308;text-transform:uppercase;">CG SAPPHIRE STUDIO // NEW INQUIRY</p>
-          <h2 style="margin:6px 0 16px;">New inquiry from ${escapeHtml(inquiryRecord.name)}</h2>
-          <p><strong>Email:</strong> <a href="mailto:${escapeHtml(inquiryRecord.email)}">${escapeHtml(inquiryRecord.email)}</a></p>
-          <p><strong>Discipline:</strong> ${escapeHtml(inquiryRecord.discipline)}</p>
-          <p><strong>Timeline:</strong> ${escapeHtml(inquiryRecord.timeline)}</p>
-          <p><strong>Budget:</strong> ${escapeHtml(inquiryRecord.budget)}</p>
-          <hr style="border:none;border-top:1px solid #e4e4e7;margin:16px 0;" />
-          <p style="white-space:pre-line;">${escapeHtml(inquiryRecord.message)}</p>
-        </div>
+        <!DOCTYPE html>
+        <html>
+          <body style="margin:0;padding:0;background-color:#F5F2EB;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111114;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F5F2EB;padding:32px 16px;">
+              <tr>
+                <td align="center">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background-color:#FFFFFF;border:1px solid #E4DFD3;border-radius:16px;overflow:hidden;">
+                    <tr>
+                      <td style="padding:28px 32px 22px;border-bottom:1px solid #ECE7DC;">
+                        <p style="margin:0 0 8px;font-family:'JetBrains Mono',Consolas,monospace;font-size:11px;font-weight:600;letter-spacing:0.18em;color:#785308;text-transform:uppercase;">
+                          CG SAPPHIRE STUDIO // NEW CLIENT INQUIRY
+                        </p>
+                        <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.2;font-weight:500;color:#111114;">
+                          New inquiry from ${escapeHtml(inquiryRecord.name)}
+                        </h1>
+                        ${
+                          disciplinePills
+                            ? `<div style="margin-top:16px;">${disciplinePills}</div>`
+                            : ''
+                        }
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td style="padding:24px 32px 12px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+                          <tr>
+                            <td width="50%" valign="top" style="padding:0 12px 16px 0;">
+                              <p style="margin:0 0 4px;font-family:'JetBrains Mono',Consolas,monospace;font-size:10px;letter-spacing:0.14em;color:#785308;text-transform:uppercase;">
+                                Client Name
+                              </p>
+                              <p style="margin:0;font-size:14px;font-weight:600;color:#111114;">
+                                ${escapeHtml(inquiryRecord.name)}
+                              </p>
+                            </td>
+                            <td width="50%" valign="top" style="padding:0 0 16px 12px;">
+                              <p style="margin:0 0 4px;font-family:'JetBrains Mono',Consolas,monospace;font-size:10px;letter-spacing:0.14em;color:#785308;text-transform:uppercase;">
+                                Client Email
+                              </p>
+                              <p style="margin:0;font-size:14px;font-weight:600;">
+                                <a href="mailto:${escapeHtml(inquiryRecord.email)}" style="color:#785308;text-decoration:underline;">
+                                  ${escapeHtml(inquiryRecord.email)}
+                                </a>
+                              </p>
+                            </td>
+                          </tr>
+                          <tr>
+                            <td width="50%" valign="top" style="padding:0 12px 8px 0;">
+                              <p style="margin:0 0 4px;font-family:'JetBrains Mono',Consolas,monospace;font-size:10px;letter-spacing:0.14em;color:#785308;text-transform:uppercase;">
+                                Target Timeline
+                              </p>
+                              <p style="margin:0;font-size:14px;color:#111114;">
+                                ${escapeHtml(inquiryRecord.timeline)}
+                              </p>
+                            </td>
+                            <td width="50%" valign="top" style="padding:0 0 8px 12px;">
+                              <p style="margin:0 0 4px;font-family:'JetBrains Mono',Consolas,monospace;font-size:10px;letter-spacing:0.14em;color:#785308;text-transform:uppercase;">
+                                Estimated Budget
+                              </p>
+                              <p style="margin:0;font-size:14px;color:#111114;">
+                                ${escapeHtml(inquiryRecord.budget)}
+                              </p>
+                            </td>
+                          </tr>
+                        </table>
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td style="padding:8px 32px 24px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#FAF8F3;border:1px solid #E8E2D5;border-radius:12px;">
+                          <tr>
+                            <td style="padding:18px 20px;">
+                              <p style="margin:0 0 8px;font-family:'JetBrains Mono',Consolas,monospace;font-size:10px;letter-spacing:0.16em;color:#785308;text-transform:uppercase;">
+                                PROJECT BRIEF / MESSAGE
+                              </p>
+                              <p style="margin:0;font-size:14px;line-height:1.65;color:#27272A;white-space:pre-wrap;">${escapeHtml(inquiryRecord.message)}</p>
+                            </td>
+                          </tr>
+                        </table>
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td style="padding:0 32px 30px;">
+                        <a href="${replyHref}" style="display:inline-block;padding:12px 24px;border-radius:9999px;background-color:#F6D983;color:#111114;font-size:13px;font-weight:600;text-decoration:none;">
+                          Reply to ${escapeHtml(inquiryRecord.name)}
+                        </a>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </body>
+        </html>
       `
 
       await sendResendEmail({
