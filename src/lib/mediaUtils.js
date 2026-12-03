@@ -386,10 +386,12 @@ export async function fetchYouTubeDurationSeconds(videoId) {
 
     let settled = false
     let player = null
+    let pollInterval = null
 
     const cleanup = (value) => {
       if (settled) return
       settled = true
+      if (pollInterval) window.clearInterval(pollInterval)
       try {
         player?.destroy?.()
       } catch {
@@ -399,19 +401,48 @@ export async function fetchYouTubeDurationSeconds(videoId) {
       resolve(value)
     }
 
-    const timeout = window.setTimeout(() => cleanup(0), 8000)
+    const readDuration = (target) => {
+      try {
+        const sec = Number(target?.getDuration?.() || 0)
+        if (Number.isFinite(sec) && sec > 0) {
+          window.clearTimeout(timeout)
+          cleanup(sec)
+          return true
+        }
+      } catch {
+        // ignore
+      }
+      return false
+    }
+
+    const timeout = window.setTimeout(() => cleanup(0), 6000)
 
     try {
       player = new YT.Player(playerHost, {
         videoId,
         width: '1',
         height: '1',
-        playerVars: { autoplay: 0, controls: 0 },
+        playerVars: {
+          autoplay: 1,
+          mute: 1,
+          controls: 0,
+          playsinline: 1,
+        },
         events: {
           onReady: (event) => {
-            window.clearTimeout(timeout)
-            const sec = Number(event?.target?.getDuration?.() || 0)
-            cleanup(Number.isFinite(sec) && sec > 0 ? sec : 0)
+            if (readDuration(event?.target)) return
+            const startedAt = Date.now()
+            pollInterval = window.setInterval(() => {
+              if (readDuration(event?.target) || Date.now() - startedAt > 5000) {
+                if (!settled && Date.now() - startedAt > 5000) {
+                  window.clearTimeout(timeout)
+                  cleanup(0)
+                }
+              }
+            }, 300)
+          },
+          onStateChange: (event) => {
+            readDuration(event?.target)
           },
           onError: () => {
             window.clearTimeout(timeout)

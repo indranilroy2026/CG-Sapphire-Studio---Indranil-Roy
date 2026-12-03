@@ -312,13 +312,17 @@ export default function AdminProjectEditor({
     setTransientPreview((prev) => ({ ...prev, video: probeUrl }))
     const probe = document.createElement('video')
     probe.preload = 'metadata'
+    probe.muted = true
     probe.src = probeUrl
-    probe.onloadedmetadata = () => {
+    const applyFileDuration = () => {
+      if (durationManuallyEditedRef.current) return
       const formatted = formatVideoDuration(probe.duration)
       if (formatted) {
         setForm((prev) => ({ ...prev, duration: formatted }))
       }
     }
+    probe.addEventListener('loadedmetadata', applyFileDuration)
+    probe.addEventListener('durationchange', applyFileDuration)
 
     const publicUrl = await uploadToMediaBucket(file, 'videos', 'video')
     if (publicUrl) {
@@ -368,11 +372,16 @@ export default function AdminProjectEditor({
     setTimeout(() => URL.revokeObjectURL(tempUrl), 150)
   }
 
-  const lastProbedVideoUrlRef = useRef(initialProject?.videoUrl || '')
+  const durationManuallyEditedRef = useRef(false)
+  const initialDur = (initialProject?.duration || '').trim()
+  const lastProbedVideoUrlRef = useRef(
+    initialDur && initialDur !== '01:00' ? initialProject?.videoUrl || '' : ''
+  )
 
   useEffect(() => {
     const trimmed = (form.videoUrl || '').trim()
     if (!trimmed || trimmed === lastProbedVideoUrlRef.current) return
+    if (durationManuallyEditedRef.current) return
 
     let cancelled = false
     const timer = window.setTimeout(async () => {
@@ -380,7 +389,7 @@ export default function AdminProjectEditor({
       const ytId = extractYouTubeId(trimmed)
       if (ytId) {
         const sec = await fetchYouTubeDurationSeconds(ytId)
-        if (!cancelled && sec > 0) {
+        if (!cancelled && !durationManuallyEditedRef.current && sec > 0) {
           const formatted = formatVideoDuration(sec)
           if (formatted) {
             setForm((prev) => ({ ...prev, duration: formatted }))
@@ -393,14 +402,17 @@ export default function AdminProjectEditor({
       if (embed.kind === 'video' && embed.src) {
         const probe = document.createElement('video')
         probe.preload = 'metadata'
+        probe.muted = true
         probe.src = embed.src
-        probe.onloadedmetadata = () => {
-          if (cancelled) return
+        const applyUrlDuration = () => {
+          if (cancelled || durationManuallyEditedRef.current) return
           const formatted = formatVideoDuration(probe.duration)
           if (formatted) {
             setForm((prev) => ({ ...prev, duration: formatted }))
           }
         }
+        probe.addEventListener('loadedmetadata', applyUrlDuration)
+        probe.addEventListener('durationchange', applyUrlDuration)
       }
     }, 500)
 
@@ -790,7 +802,10 @@ export default function AdminProjectEditor({
                 <input
                   type="text"
                   value={form.duration}
-                  onChange={(e) => setForm((prev) => ({ ...prev, duration: e.target.value }))}
+                  onChange={(e) => {
+                    durationManuallyEditedRef.current = true
+                    setForm((prev) => ({ ...prev, duration: e.target.value }))
+                  }}
                   placeholder="01:45"
                   className="font-mono-label mt-1.5 w-full border-b border-[#111114]/20 bg-transparent py-1.5 text-sm focus:border-[#785308] focus:outline-none"
                 />
