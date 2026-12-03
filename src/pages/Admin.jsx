@@ -1210,15 +1210,22 @@ function AdminWorkspace({ user, onSignOut }) {
 
                 <div>
                   <span className="font-mono-label block text-xs tracking-[0.16em] text-[#785308] uppercase">
-                    Hero Media (Portrait &amp; Background)
+                    Hero Media (Portrait, Desktop Landscape &amp; Background)
                   </span>
                   <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {[
                       {
                         field: 'heroImageUrl',
-                        label: 'Hero Image (Portrait)',
+                        label: 'Hero Image (Portrait / Mobile)',
                         fallbackPreview: '/images/hero-desktop.webp',
                         maxWidth: 1600,
+                        quality: 0.85,
+                      },
+                      {
+                        field: 'heroLandscapeImageUrl',
+                        label: 'Desktop Landscape Hero Image',
+                        fallbackPreview: '/images/hero-desktop.webp',
+                        maxWidth: 2560,
                         quality: 0.85,
                       },
                       {
@@ -1268,6 +1275,23 @@ function AdminWorkspace({ user, onSignOut }) {
                               className="h-full w-full object-cover"
                             />
                           </div>
+
+                          <input
+                            type="url"
+                            value={currentUrl}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              setSiteSettings((prev) => ({
+                                ...prev,
+                                home_content: {
+                                  ...prev.home_content,
+                                  [heroField.field]: val,
+                                },
+                              }))
+                            }}
+                            placeholder="Or paste image URL..."
+                            className="w-full rounded-lg border border-[#111114]/15 bg-[#FFFDF9] px-3 py-1.5 text-xs focus:border-[#785308] focus:outline-none"
+                          />
 
                           <div className="flex flex-wrap items-center gap-2">
                             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FFE7A0] px-3.5 py-1.5 text-xs font-medium hover:bg-[#FFECB5]">

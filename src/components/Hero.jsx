@@ -95,6 +95,7 @@ const ANCHOR_MR = { left: 'auto', center: 'auto', right: '0' }
 export default function Hero() {
   const { home_content: homeContent } = useSiteSettings()
   const customHeroImageUrl = homeContent?.heroImageUrl || ''
+  const customHeroLandscapeImageUrl = homeContent?.heroLandscapeImageUrl || ''
   const customHeroBgImageUrl = homeContent?.heroBgImageUrl || ''
 
   const handleExploreClick = () => {
@@ -289,13 +290,44 @@ export default function Hero() {
 
       {/* LAYER 2: Foreground Cutout Portrait (z-10) */}
       <div className="pointer-events-none relative z-10 flex w-full flex-1 items-end justify-center select-none lg:landscape:static lg:landscape:w-auto lg:landscape:flex-none">
+        {customHeroLandscapeImageUrl && (
+          <img
+            src={customHeroLandscapeImageUrl}
+            alt="Indranil Roy"
+            fetchPriority="high"
+            decoding="sync"
+            className="hero-portrait-mask hero-portrait-responsive hidden drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:landscape:block"
+            style={{
+              '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
+              '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
+              '--portrait-max-h-mobile': HERO_PORTRAIT.mobile.maxHeight,
+              '--portrait-pos-mobile': HERO_PORTRAIT.mobile.anchor,
+              '--portrait-x-mobile': HERO_PORTRAIT.mobile.offsetX,
+              '--portrait-y-mobile': HERO_PORTRAIT.mobile.offsetY,
+              '--portrait-w-tablet': HERO_PORTRAIT.tablet.width,
+              '--portrait-max-w-tablet': HERO_PORTRAIT.tablet.maxWidth,
+              '--portrait-max-h-tablet': HERO_PORTRAIT.tablet.maxHeight,
+              '--portrait-pos-tablet': HERO_PORTRAIT.tablet.anchor,
+              '--portrait-x-tablet': HERO_PORTRAIT.tablet.offsetX,
+              '--portrait-y-tablet': HERO_PORTRAIT.tablet.offsetY,
+              '--portrait-right-desktop': HERO_PORTRAIT.desktop.right,
+              '--portrait-h-desktop': HERO_PORTRAIT.desktop.height,
+              '--portrait-max-h-desktop': HERO_PORTRAIT.desktop.maxHeight,
+              '--portrait-pos-desktop': HERO_PORTRAIT.desktop.anchor,
+              '--portrait-x-desktop': HERO_PORTRAIT.desktop.offsetX,
+              '--portrait-y-desktop': HERO_PORTRAIT.desktop.offsetY,
+            }}
+          />
+        )}
         {customHeroImageUrl ? (
           <img
             src={customHeroImageUrl}
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
-            className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]!"
+            className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
+              customHeroLandscapeImageUrl ? 'md:landscape:hidden' : ''
+            }`}
             style={{
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
               '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
@@ -318,7 +350,11 @@ export default function Hero() {
             }}
           />
         ) : (
-          <picture className="pointer-events-none flex justify-center select-none lg:landscape:block">
+          <picture
+            className={`pointer-events-none flex justify-center select-none lg:landscape:block ${
+              customHeroLandscapeImageUrl ? 'md:landscape:hidden' : ''
+            }`}
+          >
             <source
               media="(max-width: 767px)"
               srcSet="/images/hero-mobile.webp"

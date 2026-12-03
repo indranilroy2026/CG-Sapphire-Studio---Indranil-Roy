@@ -45,6 +45,7 @@ export const DEFAULT_SITE_SETTINGS = {
     showElectronics: true,
     showWebDev: true,
     heroImageUrl: '',
+    heroLandscapeImageUrl: '',
     heroBgImageUrl: '',
   },
   discipline_taxonomies: {
