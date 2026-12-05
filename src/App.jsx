@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Analytics } from '@vercel/analytics/react'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
+import CustomCursor from './components/CustomCursor'
 import DisciplineGallery from './components/DisciplineGallery'
 import Home from './pages/Home'
 import PostProduction from './pages/PostProduction'
@@ -246,6 +247,7 @@ function AppShell() {
 export default function App() {
   return (
     <BrowserRouter>
+      <CustomCursor />
       <AppShell />
       <Analytics />
     </BrowserRouter>
