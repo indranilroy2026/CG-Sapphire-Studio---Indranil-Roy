@@ -2,24 +2,26 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Menu, X } from 'lucide-react'
-import { useSiteSettings } from '../data/siteSettingsStore'
 
 const NAV_LINKS = [
   { label: 'Post Production', to: '/post-production' },
   { label: 'Production', to: '/production' },
-  { label: 'Electronics', to: '/electronics', settingKey: 'showElectronics' },
-  { label: 'Web Dev', to: '/web-development', settingKey: 'showWebDev' },
-  { label: 'CV', to: '/cv-documents', settingKey: 'showCvStrip' },
+  { label: 'Electronics', to: '/electronics' },
+  { label: 'Web Dev', to: '/web-development' },
   { label: 'Contact', to: '/contact' },
 ]
 
 export default function Navbar() {
+  const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
-  const { home_content: homeContent } = useSiteSettings()
-  const visibleLinks = NAV_LINKS.filter(
-    (item) => !item.settingKey || homeContent?.[item.settingKey] !== false
-  )
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 16)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   useEffect(() => {
     setMobileOpen(false)
@@ -27,8 +29,10 @@ export default function Navbar() {
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-200 ${
-        mobileOpen ? 'bg-[#EDEFF2]/95' : 'bg-transparent'
+      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
+        scrolled || mobileOpen
+          ? 'bg-[#EDEFF2]/85 backdrop-blur-md'
+          : 'bg-transparent'
       }`}
     >
       <div className="w-full px-6 lg:px-10 xl:px-12">
@@ -45,7 +49,7 @@ export default function Navbar() {
 
           {/* Desktop Links (Title Case) */}
           <ul className="hidden items-center gap-7 lg:flex xl:gap-9">
-            {visibleLinks.map((item) => (
+            {NAV_LINKS.map((item) => (
               <li key={item.to}>
                 <NavLink
                   to={item.to}
@@ -87,7 +91,7 @@ export default function Navbar() {
             className="overflow-hidden border-b border-black/10 bg-[#EDEFF2]/95 backdrop-blur-md lg:hidden"
           >
             <ul className="flex w-full flex-col px-6 py-4">
-              {visibleLinks.map((item) => (
+              {NAV_LINKS.map((item) => (
                 <li key={item.to} className="border-b border-black/5 last:border-b-0">
                   <NavLink
                     to={item.to}
