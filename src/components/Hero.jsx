@@ -5,7 +5,7 @@ import {
   useActiveCursorMode,
   useEffectSettings,
 } from '../utils/effectSettings'
-import { scrollToSection } from '../utils/smoothScroll'
+import { scrollToSection } from '../utils/scrollToSection'
 
 // ============================================================================
 // BACKGROUND IMAGE ANCHOR POINT — Edit X% / Y% values below:
@@ -192,6 +192,180 @@ export default function Hero() {
       el.removeEventListener('mouseleave', handleMouseLeave)
       reducedMq.removeEventListener?.('change', handleMotionChange)
       if (rafId) window.cancelAnimationFrame(rafId)
+    }
+  }, [])
+
+  // Bidirectional smooth scroll between Hero and #about (~350ms)
+  useEffect(() => {
+    const el = sectionRef.current
+    if (!el || typeof window === 'undefined') return
+
+    const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let isAutoScrolling = false
+    let activeDirection = null // 'down' | 'up' | null
+    let cancelActive = null
+    let cooldownUntil = 0
+    let touchStartY = null
+
+    const getNextSection = () =>
+      document.getElementById('about') || el.nextElementSibling
+
+    const getAboutLandingY = () => {
+      const nextSection = getNextSection()
+      if (!nextSection) return null
+      const headerEl = document.querySelector('header')
+      const navHeight = headerEl ? headerEl.getBoundingClientRect().height : 64
+      return Math.max(
+        0,
+        window.scrollY + nextSection.getBoundingClientRect().top - navHeight
+      )
+    }
+
+    const isInsideHero = () => {
+      const rect = el.getBoundingClientRect()
+      return (
+        rect.top <= 4 &&
+        rect.bottom > window.innerHeight * 0.45 &&
+        window.scrollY < Math.max(80, rect.height * 0.4)
+      )
+    }
+
+    const isNearAboutTop = () => {
+      const aboutY = getAboutLandingY()
+      if (aboutY === null) return false
+      return (
+        window.scrollY > 20 &&
+        window.scrollY >= aboutY - 120 &&
+        window.scrollY <= aboutY + 120
+      )
+    }
+
+    const triggerScrollToAbout = () => {
+      const nextSection = getNextSection()
+      if (!nextSection || reducedMq.matches || isAutoScrolling || Date.now() < cooldownUntil) {
+        return
+      }
+      isAutoScrolling = true
+      activeDirection = 'down'
+      cooldownUntil = Date.now() + 450
+      cancelActive = scrollToSection(nextSection, {
+        duration: 350,
+        ignoreWheelDirection: 'down',
+        onComplete: () => {
+          isAutoScrolling = false
+          activeDirection = null
+          cancelActive = null
+        },
+        onCancel: () => {
+          isAutoScrolling = false
+          activeDirection = null
+          cancelActive = null
+        },
+      })
+    }
+
+    const triggerScrollToHero = () => {
+      if (reducedMq.matches || isAutoScrolling || Date.now() < cooldownUntil) {
+        return
+      }
+      isAutoScrolling = true
+      activeDirection = 'up'
+      cooldownUntil = Date.now() + 450
+      cancelActive = scrollToSection('hero', {
+        duration: 350,
+        ignoreWheelDirection: 'up',
+        onComplete: () => {
+          isAutoScrolling = false
+          activeDirection = null
+          cancelActive = null
+        },
+        onCancel: () => {
+          isAutoScrolling = false
+          activeDirection = null
+          cancelActive = null
+        },
+      })
+    }
+
+    const handleWheel = (e) => {
+      if (reducedMq.matches) return
+
+      if (isAutoScrolling) {
+        if (
+          (activeDirection === 'down' && e.deltaY < 0) ||
+          (activeDirection === 'up' && e.deltaY > 0)
+        ) {
+          cancelActive?.()
+          return
+        }
+        e.preventDefault()
+        return
+      }
+
+      if (Date.now() < cooldownUntil) return
+
+      if (e.deltaY > 18 && isInsideHero()) {
+        e.preventDefault()
+        triggerScrollToAbout()
+      } else if (e.deltaY < -18 && isNearAboutTop()) {
+        e.preventDefault()
+        triggerScrollToHero()
+      }
+    }
+
+    const handleTouchStart = (e) => {
+      if (reducedMq.matches || e.touches.length !== 1) {
+        touchStartY = null
+        return
+      }
+      touchStartY = isInsideHero() || isNearAboutTop() ? e.touches[0].clientY : null
+    }
+
+    const handleTouchMove = (e) => {
+      if (reducedMq.matches || touchStartY === null || e.touches.length !== 1) return
+      const deltaY = touchStartY - e.touches[0].clientY
+
+      if (isAutoScrolling) {
+        if (
+          (activeDirection === 'down' && deltaY < -10) ||
+          (activeDirection === 'up' && deltaY > 10)
+        ) {
+          cancelActive?.()
+          touchStartY = null
+          return
+        }
+        e.preventDefault()
+        return
+      }
+
+      if (Date.now() < cooldownUntil) return
+
+      if (deltaY > 24 && isInsideHero()) {
+        e.preventDefault()
+        touchStartY = null
+        triggerScrollToAbout()
+      } else if (deltaY < -24 && isNearAboutTop()) {
+        e.preventDefault()
+        touchStartY = null
+        triggerScrollToHero()
+      }
+    }
+
+    const handleTouchEnd = () => {
+      touchStartY = null
+    }
+
+    window.addEventListener('wheel', handleWheel, { passive: false })
+    window.addEventListener('touchstart', handleTouchStart, { passive: true })
+    window.addEventListener('touchmove', handleTouchMove, { passive: false })
+    window.addEventListener('touchend', handleTouchEnd, { passive: true })
+
+    return () => {
+      cancelActive?.()
+      window.removeEventListener('wheel', handleWheel)
+      window.removeEventListener('touchstart', handleTouchStart)
+      window.removeEventListener('touchmove', handleTouchMove)
+      window.removeEventListener('touchend', handleTouchEnd)
     }
   }, [])
 

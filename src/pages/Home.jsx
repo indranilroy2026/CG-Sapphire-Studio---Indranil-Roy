@@ -7,7 +7,7 @@ import CvStrip from '../components/CvStrip'
 import Footer from '../components/Footer'
 import CvModal from '../components/CvModal'
 import { useSiteSettings } from '../data/siteSettingsStore'
-import { scrollToSection } from '../utils/smoothScroll'
+import { scrollToSection } from '../utils/scrollToSection'
 
 export default function Home({ openCvOnMount = false }) {
   const [cvModalOpen, setCvModalOpen] = useState(openCvOnMount)
