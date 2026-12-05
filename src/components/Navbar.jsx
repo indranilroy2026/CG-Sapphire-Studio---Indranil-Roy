@@ -13,60 +13,32 @@ const NAV_LINKS = [
 ]
 
 export default function Navbar() {
-  const [overHero, setOverHero] = useState(true)
+  const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
   const { home_content: homeContent } = useSiteSettings()
   const visibleLinks = NAV_LINKS.filter(
     (item) => !item.settingKey || homeContent?.[item.settingKey] !== false
   )
-  const isHomeRoute =
-    location.pathname === '/' ||
-    location.pathname === '/cv' ||
-    location.pathname === '/cv-documents'
 
   useEffect(() => {
-    if (!isHomeRoute) {
-      setOverHero(false)
-      return
-    }
-
-    const updateOverHero = () => {
-      const heroEl = document.querySelector('section[aria-label="Hero"]')
-      if (heroEl) {
-        const rect = heroEl.getBoundingClientRect()
-        setOverHero(rect.bottom > 72)
-      } else {
-        setOverHero(window.scrollY < Math.max(0, window.innerHeight - 72))
-      }
-    }
-
-    updateOverHero()
-    window.addEventListener('scroll', updateOverHero, { passive: true })
-    window.addEventListener('resize', updateOverHero, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', updateOverHero)
-      window.removeEventListener('resize', updateOverHero)
-    }
-  }, [isHomeRoute, location.pathname])
+    const onScroll = () => setScrolled(window.scrollY > 16)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   useEffect(() => {
     setMobileOpen(false)
   }, [location.pathname])
 
-  const showFrosted = !overHero || mobileOpen
-
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 isolate transition-colors duration-300 ${
-        showFrosted
-          ? 'bg-[#F5F2EB]/85 backdrop-blur-md'
-          : 'bg-transparent backdrop-blur-none'
+      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
+        scrolled || mobileOpen
+          ? 'bg-[#EDEFF2]/85 backdrop-blur-md'
+          : 'bg-transparent'
       }`}
-      style={{
-        transform: 'translateZ(0)',
-        backfaceVisibility: 'hidden',
-      }}
     >
       <div className="w-full px-6 lg:px-10 xl:px-12">
         <nav
