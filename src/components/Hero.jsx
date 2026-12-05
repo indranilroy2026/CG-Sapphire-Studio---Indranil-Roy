@@ -93,19 +93,19 @@ const ANCHOR_FLEX = { left: 'flex-start', center: 'center', right: 'flex-end' }
 const ANCHOR_ML = { left: '0', center: 'auto', right: 'auto' }
 const ANCHOR_MR = { left: 'auto', center: 'auto', right: '0' }
 
-// 28 lightweight deterministic ink specks & fine paintbrush strokes
-const HERO_INK_SPECKS = Array.from({ length: 28 }, (_, i) => {
-  const colors = ['#111114', '#9E1B24', '#F6D983']
+// 30 lightweight deterministic ink specks & fine paintbrush strokes
+const HERO_INK_SPECKS = Array.from({ length: 30 }, (_, i) => {
+  const colors = ['#111114', '#9E1B24', '#B45309']
   const isStroke = i % 3 === 0
   return {
     id: i,
     xPct: ((i * 37 + 11) % 88) + 6,
     yPct: ((i * 53 + 17) % 80) + 10,
-    w: isStroke ? 10 + (i % 4) * 4 : 3 + (i % 3) * 1.5,
-    h: isStroke ? 2 + (i % 2) : 3 + (i % 3) * 1.5,
+    w: isStroke ? 14 + (i % 4) * 5 : 4 + (i % 3) * 2,
+    h: isStroke ? 2.5 + (i % 2) : 4 + (i % 3) * 2,
     rot: ((i * 41) % 160) - 80,
     color: colors[i % colors.length],
-    opacity: 0.16 + ((i % 5) * 0.04),
+    opacity: 0.34 + (i % 5) * 0.06,
     isStroke,
   }
 })
@@ -160,7 +160,7 @@ export default function Hero() {
       curY += dy * 0.08
 
       let specksMoving = false
-      const radius = 160
+      const radius = 220
 
       for (let i = 0; i < HERO_INK_SPECKS.length; i += 1) {
         const spec = HERO_INK_SPECKS[i]
@@ -174,7 +174,7 @@ export default function Hero() {
           const vy = restY - pointerPxY
           const dist = Math.hypot(vx, vy)
           if (dist > 0.5 && dist < radius) {
-            const strength = (1 - dist / radius) * 18
+            const strength = (1 - dist / radius) * 28
             goalX = (vx / dist) * strength
             goalY = (vy / dist) * strength
           }
@@ -351,7 +351,7 @@ export default function Hero() {
       {/* Subtle Ink & Paintbrush Specks (z-[5], behind text & portrait) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[5] hidden overflow-hidden select-none md:block"
+        className="pointer-events-none absolute inset-0 z-[5] overflow-hidden select-none"
       >
         {HERO_INK_SPECKS.map((spec, idx) => (
           <span
