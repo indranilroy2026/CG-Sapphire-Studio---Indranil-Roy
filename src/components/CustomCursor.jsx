@@ -6,6 +6,21 @@ const TRAIL_COLORS = Array.from({ length: POOL_SIZE }, (_, i) =>
   i % 2 === 0 ? '#9E1B24' : '#111114'
 )
 
+const SPARK_POOL_SIZE = 24 // Supports overlapping 12-particle click bursts with zero allocations
+const BURST_COUNT = 12
+const SPARK_META = Array.from({ length: SPARK_POOL_SIZE }, (_, i) => {
+  const isGold = i % 2 === 0
+  const isStreak = i % 3 !== 0
+  return {
+    color: isGold ? '#F6D983' : '#9E1B24',
+    glow: isGold
+      ? '0 0 6px rgba(246, 217, 131, 0.85)'
+      : '0 0 6px rgba(158, 27, 36, 0.7)',
+    w: isStreak ? 5.5 : 3.5,
+    h: isStreak ? 2 : 3.5,
+  }
+})
+
 const INTERACTIVE_SELECTOR = 'a, button, [role="button"], summary'
 const FORM_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
 
@@ -13,6 +28,7 @@ export default function CustomCursor() {
   const rootRef = useRef(null)
   const mainDotRef = useRef(null)
   const trailRefs = useRef([])
+  const sparkRefs = useRef([])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -60,8 +76,19 @@ export default function CustomCursor() {
     let overForm = false
     let isHoveringInteractive = false
     let rafId = 0
+    let sparkWriteIdx = 0
 
     const points = Array.from({ length: CHAIN_NODES }, () => ({ x: -100, y: -100 }))
+    const sparks = Array.from({ length: SPARK_POOL_SIZE }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      bornAt: 0,
+      life: 520,
+    }))
 
     const syncVisibility = () => {
       const root = rootRef.current
@@ -69,7 +96,7 @@ export default function CustomCursor() {
       root.style.opacity = visible && !overForm ? '1' : '0'
     }
 
-    const tick = () => {
+    const tick = (now) => {
       const rawSpeed = Math.hypot(targetX - prevX, targetY - prevY)
       prevX = targetX
       prevY = targetY
@@ -161,6 +188,33 @@ export default function CustomCursor() {
         el.style.opacity = finalOpacity.toFixed(3)
       }
 
+      // Animate click spark & ember burst particles
+      const ts = now || performance.now()
+      for (let i = 0; i < SPARK_POOL_SIZE; i += 1) {
+        const s = sparks[i]
+        const el = sparkRefs.current[i]
+        if (!s.active || !el) continue
+
+        const age = ts - s.bornAt
+        if (age >= s.life) {
+          s.active = false
+          el.style.opacity = '0'
+          continue
+        }
+
+        moving = true
+        const progress = age / s.life
+        s.x += s.vx
+        s.y += s.vy
+        s.vx *= 0.93
+        s.vy = s.vy * 0.93 + 0.045 // subtle ember drift
+
+        const alpha = Math.max(0, 1 - progress * progress)
+        const scale = Math.max(0.2, 1.15 - progress * 0.75)
+        el.style.transform = `translate3d(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px, 0) translate(-50%, -50%) rotate(${s.angle.toFixed(1)}deg) scale(${scale.toFixed(3)})`
+        el.style.opacity = (alpha * 0.9).toFixed(3)
+      }
+
       if (!moving) {
         rafId = 0
         return
@@ -197,6 +251,32 @@ export default function CustomCursor() {
       schedule()
     }
 
+    const handlePointerDown = (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0 || reducedMq.matches) return
+      const now = performance.now()
+      const cx = e.clientX
+      const cy = e.clientY
+
+      for (let i = 0; i < BURST_COUNT; i += 1) {
+        const slot = sparks[sparkWriteIdx]
+        sparkWriteIdx = (sparkWriteIdx + 1) % SPARK_POOL_SIZE
+
+        const baseAngle = (i / BURST_COUNT) * Math.PI * 2
+        const angleRad = baseAngle + (Math.random() - 0.5) * 0.42
+        const speed = 1.9 + Math.random() * 2.8
+        slot.active = true
+        slot.x = cx
+        slot.y = cy
+        slot.vx = Math.cos(angleRad) * speed
+        slot.vy = Math.sin(angleRad) * speed - 0.55
+        slot.angle = (angleRad * 180) / Math.PI
+        slot.bornAt = now
+        slot.life = 460 + Math.random() * 140
+      }
+
+      schedule()
+    }
+
     const handleMouseLeave = () => {
       visible = false
       isHoveringInteractive = false
@@ -217,6 +297,7 @@ export default function CustomCursor() {
     }
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true })
+    window.addEventListener('pointerdown', handlePointerDown, { passive: true })
     document.addEventListener('mouseleave', handleMouseLeave)
     window.addEventListener('blur', handleMouseLeave)
     fineMq.addEventListener?.('change', handlePreferenceChange)
@@ -224,6 +305,7 @@ export default function CustomCursor() {
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('mouseleave', handleMouseLeave)
       window.removeEventListener('blur', handleMouseLeave)
       fineMq.removeEventListener?.('change', handlePreferenceChange)
@@ -240,6 +322,27 @@ export default function CustomCursor() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-[9999] opacity-0 transition-opacity duration-150"
     >
+      {SPARK_META.map((meta, idx) => (
+        <span
+          key={`spark-${idx}`}
+          ref={(el) => {
+            sparkRefs.current[idx] = el
+          }}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            width: `${meta.w}px`,
+            height: `${meta.h}px`,
+            borderRadius: '9999px',
+            backgroundColor: meta.color,
+            boxShadow: meta.glow,
+            opacity: 0,
+            willChange: 'transform, opacity',
+            transform: 'translate3d(-100px, -100px, 0) translate(-50%, -50%) scale(0.2)',
+          }}
+        />
+      ))}
       {TRAIL_COLORS.map((color, idx) => (
         <span
           key={idx}
