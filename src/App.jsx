@@ -19,7 +19,7 @@ import { usePortfolioProjects } from './data/portfolioStore'
 import { useSiteSettings } from './data/siteSettingsStore'
 import {
   DEFAULT_OG_TITLE,
-  resolveOgImageUrl,
+  resolveCrawlerOgImageUrl,
   resolveOgTitle,
   useEffectSettings,
 } from './utils/effectSettings'
@@ -83,10 +83,7 @@ function SiteHeadSync() {
       upsertCanonicalLink(`${origin}${canonicalPath}`)
     }
 
-    const resolvedOgImage = resolveOgImageUrl(effectSettings.ogImageUrl)
-    const ogImageAbsolute = resolvedOgImage.startsWith('/')
-      ? `${canonicalBase}${resolvedOgImage}`
-      : resolvedOgImage
+    const ogImageAbsolute = resolveCrawlerOgImageUrl(effectSettings.ogImageUrl, canonicalBase)
     upsertMetaTag('og:image', ogImageAbsolute, 'property')
     upsertMetaTag('twitter:image', ogImageAbsolute, 'name')
 

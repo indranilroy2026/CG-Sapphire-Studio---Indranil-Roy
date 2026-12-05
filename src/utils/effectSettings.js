@@ -51,6 +51,21 @@ export function resolveOgImageUrl(raw) {
   return normalized || DEFAULT_OG_IMAGE_URL
 }
 
+export function resolveCrawlerOgImageUrl(
+  raw,
+  canonicalBase = 'https://cg-sapphire-studio.vercel.app'
+) {
+  const normalized = normalizeOgImageUrl(raw)
+  if (!normalized || normalized.startsWith('data:')) {
+    return DEFAULT_OG_IMAGE_URL
+  }
+  if (normalized.startsWith('/')) {
+    const base = (canonicalBase || 'https://cg-sapphire-studio.vercel.app').replace(/\/$/, '')
+    return `${base}${normalized}`
+  }
+  return normalized
+}
+
 export function getEffectSettings() {
   if (typeof window === 'undefined') return DEFAULT_EFFECT_SETTINGS
   try {
