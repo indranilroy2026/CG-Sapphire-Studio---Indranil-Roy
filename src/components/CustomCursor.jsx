@@ -1,14 +1,9 @@
 import { useEffect, useRef } from 'react'
 
-const TRAIL_COUNT = 6
-const TRAIL_CONFIG = [
-  { opacity: 0.28, color: '#9E1B24' },
-  { opacity: 0.22, color: '#111114' },
-  { opacity: 0.17, color: '#9E1B24' },
-  { opacity: 0.12, color: '#111114' },
-  { opacity: 0.08, color: '#9E1B24' },
-  { opacity: 0.04, color: '#111114' },
-]
+const TRAIL_COUNT = 12
+const TRAIL_COLORS = Array.from({ length: TRAIL_COUNT }, (_, i) =>
+  i % 2 === 0 ? '#9E1B24' : '#111114'
+)
 
 const INTERACTIVE_SELECTOR = 'a, button, [role="button"], summary'
 const FORM_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
@@ -58,6 +53,7 @@ export default function CustomCursor() {
     let targetY = -100
     let prevX = -100
     let prevY = -100
+    let smoothSpeed = 0
     let currentScale = 1
     let visible = false
     let overForm = false
@@ -73,25 +69,34 @@ export default function CustomCursor() {
     }
 
     const tick = () => {
-      const speed = Math.hypot(targetX - prevX, targetY - prevY)
+      const rawSpeed = Math.hypot(targetX - prevX, targetY - prevY)
       prevX = targetX
       prevY = targetY
+
+      smoothSpeed += (rawSpeed - smoothSpeed) * 0.14
+      if (smoothSpeed < 0.05 && rawSpeed === 0) {
+        smoothSpeed = 0
+      }
 
       // Head dot follows pointer tightly for zero-lag feel
       points[0].x += (targetX - points[0].x) * 0.65
       points[0].y += (targetY - points[0].y) * 0.65
 
       let moving =
+        smoothSpeed > 0.05 ||
         Math.abs(targetX - points[0].x) >= 0.08 ||
         Math.abs(targetY - points[0].y) >= 0.08
 
-      if (!moving) {
+      if (
+        Math.abs(targetX - points[0].x) < 0.08 &&
+        Math.abs(targetY - points[0].y) < 0.08
+      ) {
         points[0].x = targetX
         points[0].y = targetY
       }
 
-      // Map speed to smooth scale between 1.0 (rest) and 3.0 (fast flicks, ~24px)
-      const velocityScale = Math.min(3.0, 1.0 + speed * 0.032)
+      const speedNorm = Math.min(1, smoothSpeed / 55)
+      const velocityScale = 1.0 + speedNorm * 2.0
       const hoverMinScale = isHoveringInteractive ? 1.5 : 1.0
       const targetScale = Math.max(hoverMinScale, velocityScale)
       currentScale += (targetScale - currentScale) * 0.16
@@ -102,12 +107,12 @@ export default function CustomCursor() {
         currentScale = targetScale
       }
 
-      // Trailing dots follow previous dot smoothly and tuck under head when stopped
+      // Trailing dots follow previous dot smoothly and tuck under head when idle
       for (let i = 1; i <= TRAIL_COUNT; i += 1) {
         const prev = points[i - 1]
         const curr = points[i]
-        curr.x += (prev.x - curr.x) * 0.4
-        curr.y += (prev.y - curr.y) * 0.4
+        curr.x += (prev.x - curr.x) * 0.42
+        curr.y += (prev.y - curr.y) * 0.42
 
         if (Math.abs(prev.x - curr.x) >= 0.08 || Math.abs(prev.y - curr.y) >= 0.08) {
           moving = true
@@ -126,15 +131,24 @@ export default function CustomCursor() {
           : 'none'
       }
 
+      // Smoothly ramp active trail count from ~1.5 faint dots at slow speed up to 12 at high speed
+      const activeTrailFloat = 1.5 + speedNorm * (TRAIL_COUNT - 1.5)
+
       for (let i = 0; i < TRAIL_COUNT; i += 1) {
         const el = trailRefs.current[i]
         if (el) {
           const p = points[i + 1]
           const tucked =
             Math.abs(p.x - points[0].x) < 0.5 && Math.abs(p.y - points[0].y) < 0.5
-          const trailScale = Math.max(0.15, currentScale * Math.pow(0.76, i + 1))
+          const activationWeight = Math.max(0, Math.min(1, activeTrailFloat - i))
+          const trailScale = Math.max(0.15, currentScale * Math.pow(0.84, i + 1))
+          const baseOpacity = 0.34 * (1 - i / (TRAIL_COUNT + 1))
+          const finalOpacity = tucked
+            ? 0
+            : baseOpacity * activationWeight * (0.35 + 0.65 * speedNorm)
+
           el.style.transform = `translate3d(${p.x.toFixed(2)}px, ${p.y.toFixed(2)}px, 0) translate(-50%, -50%) scale(${trailScale.toFixed(3)})`
-          el.style.opacity = tucked ? '0' : String(TRAIL_CONFIG[i].opacity)
+          el.style.opacity = finalOpacity.toFixed(3)
         }
       }
 
@@ -217,7 +231,7 @@ export default function CustomCursor() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-[9999] opacity-0 transition-opacity duration-150"
     >
-      {TRAIL_CONFIG.map((dot, idx) => (
+      {TRAIL_COLORS.map((color, idx) => (
         <span
           key={idx}
           ref={(el) => {
@@ -230,10 +244,10 @@ export default function CustomCursor() {
             width: '8px',
             height: '8px',
             borderRadius: '9999px',
-            backgroundColor: dot.color,
+            backgroundColor: color,
             opacity: 0,
             willChange: 'transform, opacity',
-            transform: 'translate3d(-100px, -100px, 0) translate(-50%, -50%)',
+            transform: 'translate3d(-100px, -100px, 0) translate(-50%, -50%) scale(0.15)',
           }}
         />
       ))}
