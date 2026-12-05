@@ -34,11 +34,13 @@ export default function Navbar() {
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
-        scrolled || mobileOpen
-          ? 'bg-[#EDEFF2]/85 backdrop-blur-md'
-          : 'bg-transparent'
+      className={`fixed top-0 left-0 right-0 z-50 isolate backdrop-blur-md transition-colors duration-300 ${
+        scrolled || mobileOpen ? 'bg-[#EDEFF2]/85' : 'bg-[#EDEFF2]/0'
       }`}
+      style={{
+        transform: 'translateZ(0)',
+        backfaceVisibility: 'hidden',
+      }}
     >
       <div className="w-full px-6 lg:px-10 xl:px-12">
         <nav

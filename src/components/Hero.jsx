@@ -225,7 +225,6 @@ export default function Hero() {
         style={{
           transform:
             'translate3d(calc(var(--px, 0) * -5px), calc(var(--py, 0) * -4px), 0) scale(1.015)',
-          willChange: 'transform',
         }}
       >
       {customHeroBgImageUrl ? (
@@ -430,7 +429,6 @@ export default function Hero() {
             }`}
             style={{
               translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
-              willChange: 'transform, translate',
               WebkitUserDrag: 'none',
               userSelect: 'none',
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
@@ -472,7 +470,6 @@ export default function Hero() {
             } ${customHeroLandscapeImageUrl ? 'md:landscape:hidden' : ''}`}
             style={{
               translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
-              willChange: 'transform, translate',
               WebkitUserDrag: 'none',
               userSelect: 'none',
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
@@ -528,7 +525,6 @@ export default function Hero() {
               }`}
               style={{
                 translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
-                willChange: 'transform, translate',
                 WebkitUserDrag: 'none',
                 userSelect: 'none',
                 '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
