@@ -207,7 +207,68 @@ function AdminWorkspace({ user, onSignOut }) {
   const [ogOptimizing, setOgOptimizing] = useState(false)
   const [ogOptimizeNote, setOgOptimizeNote] = useState('')
   const [ogLibraryOpen, setOgLibraryOpen] = useState(false)
+  const [ogLibraryAssets, setOgLibraryAssets] = useState([])
+  const [loadingOgLibrary, setLoadingOgLibrary] = useState(false)
+  const [ogUploadedImages, setOgUploadedImages] = useState([])
   const ogFileInputRef = useRef(null)
+
+  const loadAllOgLibraryAssets = async () => {
+    if (!isSupabaseConfigured || !supabase) return
+    setLoadingOgLibrary(true)
+    try {
+      const collected = []
+      const walkFolder = async (folderPath, depth = 0) => {
+        const { data, error } = await supabase.storage
+          .from('studio-media')
+          .list(folderPath, {
+            limit: 100,
+            sortBy: { column: 'created_at', order: 'desc' },
+          })
+        if (error || !Array.isArray(data)) return
+
+        const subFolders = []
+        for (const item of data) {
+          if (!item.name || item.name === '.emptyFolderPlaceholder') continue
+          const isFolder = item.id === null || !item.metadata || item.name.endsWith('/')
+          const cleanName = item.name.replace(/\/+$/, '')
+          const fullPath = folderPath ? `${folderPath}/${cleanName}` : cleanName
+
+          if (isFolder) {
+            if (depth < 2) subFolders.push(fullPath)
+          } else {
+            const mimeType = item.metadata?.mimetype || ''
+            const isVideo =
+              mimeType.startsWith('video/') ||
+              /\.(mp4|webm|mov|m4v|ogg)$/i.test(cleanName)
+            const isImage =
+              !isVideo &&
+              (mimeType.startsWith('image/') ||
+                /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(cleanName))
+            if (isImage) {
+              const { data: urlData } = supabase.storage
+                .from('studio-media')
+                .getPublicUrl(fullPath)
+              if (urlData?.publicUrl) {
+                collected.push({
+                  label: fullPath,
+                  url: urlData.publicUrl,
+                })
+              }
+            }
+          }
+        }
+
+        if (subFolders.length > 0) {
+          await Promise.all(subFolders.map((sub) => walkFolder(sub, depth + 1)))
+        }
+      }
+
+      await walkFolder('', 0)
+      setOgLibraryAssets(collected)
+    } finally {
+      setLoadingOgLibrary(false)
+    }
+  }
 
   const handleOgFileSelect = async (file) => {
     if (!file) return
@@ -238,6 +299,20 @@ function AdminWorkspace({ user, onSignOut }) {
 
       setOgImageInput(finalUrl)
       updateEffectSettings({ ogImageUrl: finalUrl })
+      const uploadedEntry = {
+        label: file.name || (uploadedPublic ? 'Uploaded OG Image' : 'Optimized OG Image'),
+        url: finalUrl,
+      }
+      setOgUploadedImages((prev) => [
+        uploadedEntry,
+        ...prev.filter((item) => item.url !== finalUrl),
+      ])
+      if (uploadedPublic) {
+        setOgLibraryAssets((prev) => [
+          uploadedEntry,
+          ...prev.filter((item) => item.url !== finalUrl),
+        ])
+      }
       setOgOptimizeNote(
         `Optimized ${result.origW}×${result.origH} (${formatBytes(result.originalBytes)}) → ${result.width}×${result.height} ${result.format.toUpperCase()} (${formatBytes(result.optimizedBytes)})${
           uploadedPublic ? ' · Uploaded to public URL' : ' · Local preview only'
@@ -1660,13 +1735,11 @@ function AdminWorkspace({ user, onSignOut }) {
                           onClick={() => {
                             const nextOpen = !ogLibraryOpen
                             setOgLibraryOpen(nextOpen)
-                            if (
-                              nextOpen &&
-                              isSupabaseConfigured &&
-                              mediaAssets.length === 0 &&
-                              !loadingMedia
-                            ) {
-                              loadMediaFolder('')
+                            if (nextOpen && isSupabaseConfigured) {
+                              loadAllOgLibraryAssets()
+                              if (mediaAssets.length === 0 && !loadingMedia) {
+                                loadMediaFolder('')
+                              }
                             }
                           }}
                           className="cursor-pointer rounded-full border border-[#785308]/30 bg-white px-3.5 py-2 text-xs font-medium text-[#785308] transition-colors hover:bg-[#FFFBF0]"
@@ -1724,17 +1797,21 @@ function AdminWorkspace({ user, onSignOut }) {
                         libraryItems.push({ label, url: clean })
                       }
 
-                      PUBLIC_LIBRARY_IMAGES.forEach((item) => pushItem(item.label, item.url))
+                      ogUploadedImages.forEach((item) => pushItem(item.label, item.url))
+                      ogLibraryAssets.forEach((item) => pushItem(item.label, item.url))
+                      mediaAssets
+                        .filter(
+                          (asset) =>
+                            !asset.isVideo &&
+                            /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(asset.name || asset.url || '')
+                        )
+                        .forEach((asset) => pushItem(asset.path || asset.name || 'Media Asset', asset.url))
                       pushItem('Custom Hero Portrait', siteSettings.heroImageUrl)
                       pushItem('Custom Hero Landscape', siteSettings.heroLandscapeImageUrl)
                       pushItem('Custom Hero Background', siteSettings.heroBgImageUrl)
                       pushItem('Custom Hero BG (Desktop)', siteSettings.heroBgDesktopImageUrl)
                       pushItem('Custom Hero BG (Mobile)', siteSettings.heroBgMobileImageUrl)
-                      mediaAssets
-                        .filter((asset) =>
-                          /\.(png|jpe?g|webp|gif|avif)$/i.test(asset.name || asset.url || '')
-                        )
-                        .forEach((asset) => pushItem(asset.name || 'Media Asset', asset.url))
+                      PUBLIC_LIBRARY_IMAGES.forEach((item) => pushItem(item.label, item.url))
 
                       return (
                         <div className="rounded-xl border border-[#111114]/15 bg-white p-3.5">
@@ -1742,15 +1819,27 @@ function AdminWorkspace({ user, onSignOut }) {
                             <span className="font-mono-label text-[11px] tracking-[0.12em] text-[#785308] uppercase">
                               Image Library ({libraryItems.length})
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => setOgLibraryOpen(false)}
-                              className="cursor-pointer rounded-full border border-[#111114]/15 px-2.5 py-1 text-[11px] font-medium text-[#52525B] hover:text-[#111114]"
-                            >
-                              Close
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              {isSupabaseConfigured && (
+                                <button
+                                  type="button"
+                                  onClick={() => loadAllOgLibraryAssets()}
+                                  disabled={loadingOgLibrary}
+                                  className="cursor-pointer rounded-full border border-[#111114]/15 px-2.5 py-1 text-[11px] font-medium text-[#785308] hover:bg-[#FFF6DD] disabled:opacity-50"
+                                >
+                                  {loadingOgLibrary ? 'Loading...' : 'Refresh'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setOgLibraryOpen(false)}
+                                className="cursor-pointer rounded-full border border-[#111114]/15 px-2.5 py-1 text-[11px] font-medium text-[#52525B] hover:text-[#111114]"
+                              >
+                                Close
+                              </button>
+                            </div>
                           </div>
-                          {loadingMedia && (
+                          {(loadingOgLibrary || loadingMedia) && (
                             <p className="mb-2 text-[11px] text-[#52525B]">
                               Loading uploaded Media Library assets...
                             </p>
