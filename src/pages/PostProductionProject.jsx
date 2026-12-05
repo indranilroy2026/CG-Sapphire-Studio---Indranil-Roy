@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Film, Image as ImageIcon, Play, X } from 'lucide-react'
@@ -117,6 +117,7 @@ function ProjectBlock({ block }) {
 
 export default function PostProductionProject() {
   const { slug } = useParams()
+  const heroVideoRef = useRef(null)
   const [videoFailed, setVideoFailed] = useState(false)
   const projects = usePortfolioProjects('post-production', { includeUnlisted: true })
   const { site_seo: siteSeo } = useSiteSettings()
@@ -146,6 +147,19 @@ export default function PostProductionProject() {
       }
     }
   }, [project, siteSeo])
+
+  useEffect(() => {
+    const videoEl = heroVideoRef.current
+    if (!videoEl) return
+    videoEl.defaultMuted = false
+    videoEl.muted = false
+    const playPromise = videoEl.play?.()
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // Ignore browser autoplay block when unmuted; user can press play with sound enabled
+      })
+    }
+  }, [project?.id, project?.videoUrl])
 
   const similarProjects = useMemo(() => {
     if (!project) return []
@@ -236,13 +250,14 @@ export default function PostProductionProject() {
             if (embed.kind === 'video' && !videoFailed) {
               return (
                 <video
+                  ref={heroVideoRef}
                   key={embed.src}
                   src={embed.src}
                   poster={project.thumbnailUrl || undefined}
                   controls
                   playsInline
                   autoPlay
-                  muted
+                  muted={false}
                   preload="metadata"
                   onError={() => setVideoFailed(true)}
                   className="h-full w-full object-cover"
@@ -253,7 +268,7 @@ export default function PostProductionProject() {
               return (
                 <iframe
                   key={ytId}
-                  src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`}
+                  src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=0&playsinline=1&rel=0&modestbranding=1`}
                   title={project.title}
                   allow="autoplay; encrypted-media; picture-in-picture"
                   className="h-full w-full scale-100 border-0"
