@@ -35,7 +35,7 @@ export default function CustomCursor() {
   const [activeCursorMode] = useActiveCursorMode()
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
   const customCursorEnabled = !isAdminRoute && activeCursorMode === 'circle'
-  const { clickSparksEnabled } = effectSettings
+  const clickSparksEnabled = !isAdminRoute && effectSettings.clickSparksEnabled
 
   const rootRef = useRef(null)
   const mainDotRef = useRef(null)
