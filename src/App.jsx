@@ -17,7 +17,12 @@ import { electronicsConfig } from './data/electronicsWork'
 import { webDevConfig } from './data/webDevWork'
 import { usePortfolioProjects } from './data/portfolioStore'
 import { useSiteSettings } from './data/siteSettingsStore'
-import { resolveOgImageUrl, useEffectSettings } from './utils/effectSettings'
+import {
+  DEFAULT_OG_TITLE,
+  resolveOgImageUrl,
+  resolveOgTitle,
+  useEffectSettings,
+} from './utils/effectSettings'
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation()
@@ -85,6 +90,10 @@ function SiteHeadSync() {
     upsertMetaTag('og:image', ogImageAbsolute, 'property')
     upsertMetaTag('twitter:image', ogImageAbsolute, 'name')
 
+    const resolvedOgTitle = resolveOgTitle(effectSettings.ogTitle)
+    upsertMetaTag('og:title', resolvedOgTitle, 'property')
+    upsertMetaTag('twitter:title', resolvedOgTitle, 'name')
+
     if (isAdmin) {
       document.title = 'Admin — CG Sapphire Studio'
       return
@@ -100,12 +109,16 @@ function SiteHeadSync() {
     const normalizedPath =
       pathname === '/cv' ? '/cv-documents' : pathname === '/web-dev' ? '/web-development' : pathname
     const override = seo.pageOverrides?.[normalizedPath]
-    const nextTitle = override?.title || seo.defaultTitle
+    const nextTitle =
+      override?.title ||
+      (resolvedOgTitle !== DEFAULT_OG_TITLE
+        ? resolvedOgTitle
+        : seo.defaultTitle || resolvedOgTitle)
     if (nextTitle) document.title = nextTitle
 
     const descContent = override?.description || seo.metaDescription
     upsertMetaTag('description', descContent)
-  }, [pathname, settings, effectSettings.ogImageUrl])
+  }, [pathname, settings, effectSettings.ogImageUrl, effectSettings.ogTitle])
 
   return null
 }

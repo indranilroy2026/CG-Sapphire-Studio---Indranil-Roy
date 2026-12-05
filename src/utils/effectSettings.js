@@ -5,12 +5,24 @@ export const EFFECT_SETTINGS_EVENT = 'cgsapphire-effect-settings-updated'
 export const ACTIVE_CURSOR_MODE_EVENT = 'cgsapphire-active-cursor-mode-updated'
 
 export const DEFAULT_OG_IMAGE_URL = 'https://cg-sapphire-studio.vercel.app/images/hero-desktop.webp'
+export const DEFAULT_OG_TITLE = 'Indranil Roy — CG Sapphire Studio'
 
 export const DEFAULT_EFFECT_SETTINGS = {
   clickSparksEnabled: true,
   heroCursorToggleEnabled: true,
   initialCursorMode: 'circle', // 'circle' | 'normal'
   ogImageUrl: '',
+  ogTitle: DEFAULT_OG_TITLE,
+}
+
+export function normalizeOgTitle(raw) {
+  if (typeof raw !== 'string') return DEFAULT_OG_TITLE
+  const trimmed = raw.trim()
+  return trimmed || DEFAULT_OG_TITLE
+}
+
+export function resolveOgTitle(raw) {
+  return normalizeOgTitle(raw)
 }
 
 export function normalizeOgImageUrl(raw) {
@@ -18,6 +30,9 @@ export function normalizeOgImageUrl(raw) {
   const trimmed = raw.trim()
   if (!trimmed) return ''
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed
+  }
+  if (/^data:image\/(webp|jpeg|jpg|png);base64,/i.test(trimmed)) {
     return trimmed
   }
   try {
@@ -57,6 +72,7 @@ export function getEffectSettings() {
           ? parsed.initialCursorMode
           : DEFAULT_EFFECT_SETTINGS.initialCursorMode,
       ogImageUrl: normalizedOg || '',
+      ogTitle: normalizeOgTitle(parsed?.ogTitle),
     }
   } catch {
     return DEFAULT_EFFECT_SETTINGS
@@ -92,6 +108,9 @@ export function saveEffectSettings(nextSettings) {
     ...DEFAULT_EFFECT_SETTINGS,
     ...nextSettings,
     ogImageUrl: normalizedOg || '',
+    ogTitle: normalizeOgTitle(
+      nextSettings?.ogTitle !== undefined ? nextSettings.ogTitle : DEFAULT_OG_TITLE
+    ),
   }
   if (typeof window !== 'undefined') {
     try {

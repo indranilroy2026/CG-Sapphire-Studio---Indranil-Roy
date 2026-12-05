@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -55,8 +55,11 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { optimizeMediaForUpload } from '../lib/mediaUtils'
 import {
   DEFAULT_OG_IMAGE_URL,
+  DEFAULT_OG_TITLE,
   normalizeOgImageUrl,
+  normalizeOgTitle,
   resolveOgImageUrl,
+  resolveOgTitle,
   useEffectSettings,
 } from '../utils/effectSettings'
 
@@ -103,6 +106,63 @@ const PREVIEW_ROUTES = [
 
 const VALID_TAB_IDS = new Set(SIDEBAR_GROUPS.flatMap((g) => g.items.map((i) => i.id)))
 
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB'
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+async function optimizeOgImageFile(file) {
+  if (!file || !file.type?.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (PNG, JPG, WebP, etc.).')
+  }
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('Could not decode the selected image file.'))
+      el.src = objectUrl
+    })
+    const origW = img.naturalWidth || img.width || 1200
+    const origH = img.naturalHeight || img.height || 630
+    const scale = Math.min(1, 1200 / origW, 630 / origH)
+    const targetW = Math.max(1, Math.round(origW * scale))
+    const targetH = Math.max(1, Math.round(origH * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = targetH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas 2D context is unavailable.')
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, targetW, targetH)
+
+    let format = 'webp'
+    let dataUrl = canvas.toDataURL('image/webp', 0.82)
+    if (!dataUrl.startsWith('data:image/webp')) {
+      format = 'jpeg'
+      dataUrl = canvas.toDataURL('image/jpeg', 0.82)
+    }
+
+    const base64Part = dataUrl.split(',')[1] || ''
+    const optimizedBytes = Math.round((base64Part.length * 3) / 4)
+    return {
+      dataUrl,
+      width: targetW,
+      height: targetH,
+      origW,
+      origH,
+      originalBytes: file.size || 0,
+      optimizedBytes,
+      format,
+    }
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
 function AdminWorkspace({ user, onSignOut }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
@@ -122,9 +182,37 @@ function AdminWorkspace({ user, onSignOut }) {
   // Stores
   const [siteSettings, setSiteSettings] = useState(() => getSiteSettings())
   const [effectSettings, updateEffectSettings] = useEffectSettings()
+  const [ogTitleInput, setOgTitleInput] = useState(
+    () => effectSettings.ogTitle || DEFAULT_OG_TITLE
+  )
   const [ogImageInput, setOgImageInput] = useState(() => effectSettings.ogImageUrl || '')
   const [ogImageError, setOgImageError] = useState('')
   const [ogPreviewFailed, setOgPreviewFailed] = useState(false)
+  const [ogDragActive, setOgDragActive] = useState(false)
+  const [ogOptimizing, setOgOptimizing] = useState(false)
+  const [ogOptimizeNote, setOgOptimizeNote] = useState('')
+  const ogFileInputRef = useRef(null)
+
+  const handleOgFileSelect = async (file) => {
+    if (!file) return
+    setOgImageError('')
+    setOgPreviewFailed(false)
+    setOgOptimizing(true)
+    try {
+      const result = await optimizeOgImageFile(file)
+      setOgImageInput(result.dataUrl)
+      updateEffectSettings({ ogImageUrl: result.dataUrl })
+      setOgOptimizeNote(
+        `Optimized ${result.origW}×${result.origH} (${formatBytes(result.originalBytes)}) → ${result.width}×${result.height} ${result.format.toUpperCase()} (${formatBytes(result.optimizedBytes)})`
+      )
+      flashStatus('Open Graph image optimized and saved.')
+    } catch (err) {
+      setOgImageError(err?.message || 'Could not optimize the selected image.')
+    } finally {
+      setOgOptimizing(false)
+      if (ogFileInputRef.current) ogFileInputRef.current.value = ''
+    }
+  }
   const [contactForm, setContactForm] = useState(() => getContactConfig())
   const [cvDocs, setCvDocs] = useState(() => getCvDocuments())
   const [portfolioMap, setPortfolioMap] = useState(() => getPortfolioMap())
@@ -1392,21 +1480,125 @@ function AdminWorkspace({ user, onSignOut }) {
                   </div>
                 </div>
 
-                {/* Open Graph Image */}
+                {/* Open Graph Image & Title */}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono-label block text-xs tracking-[0.16em] text-[#785308] uppercase">
-                      Open Graph Image
+                      Open Graph Preview &amp; Meta
                     </span>
                     <span className="font-mono-label text-[11px] text-[#52525B]">
                       Recommended 1200 × 630
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[#52525B]">
-                    Custom image URL or <code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">/images/...</code> path for <code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">og:image</code> and <code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">twitter:image</code>. Leave blank to use the default hero image.
+                    Customize the social link title and preview image (<code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">og:title</code>, <code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">og:image</code>, and Twitter cards). Drop an image to auto-optimize it or paste a URL / <code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">/images/...</code> path.
                   </p>
 
-                  <div className="mt-3 rounded-xl border border-[#111114]/12 bg-[#FFF6DD] p-4">
+                  <div className="mt-3 space-y-4 rounded-xl border border-[#111114]/12 bg-[#FFF6DD] p-4">
+                    {/* Open Graph Title */}
+                    <div>
+                      <label className="font-mono-label mb-1.5 block text-[11px] tracking-[0.12em] text-[#785308] uppercase">
+                        Open Graph Title
+                      </label>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="text"
+                          value={ogTitleInput}
+                          onChange={(e) => setOgTitleInput(e.target.value)}
+                          placeholder={DEFAULT_OG_TITLE}
+                          className="flex-1 rounded-xl border border-[#111114]/15 bg-white px-3.5 py-2 text-xs text-[#111114] placeholder:text-[#52525B]/60 focus:border-[#785308] focus:outline-none"
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextTitle = normalizeOgTitle(ogTitleInput)
+                              setOgTitleInput(nextTitle)
+                              updateEffectSettings({ ogTitle: nextTitle })
+                              flashStatus('Open Graph title updated.')
+                            }}
+                            className="cursor-pointer rounded-full bg-[#FFE7A0] px-4 py-2 text-xs font-medium text-[#111114] transition-colors hover:bg-[#F6D983]"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOgTitleInput(DEFAULT_OG_TITLE)
+                              updateEffectSettings({ ogTitle: DEFAULT_OG_TITLE })
+                              flashStatus('Open Graph title reset to default.')
+                            }}
+                            className="cursor-pointer rounded-full border border-[#111114]/15 bg-white px-3.5 py-2 text-xs font-medium text-[#52525B] transition-colors hover:text-[#111114]"
+                          >
+                            Reset Default
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Drag & Drop + Auto Image Optimization */}
+                    <div>
+                      <label className="font-mono-label mb-1.5 block text-[11px] tracking-[0.12em] text-[#785308] uppercase">
+                        Open Graph Image
+                      </label>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => ogFileInputRef.current?.click()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            ogFileInputRef.current?.click()
+                          }
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault()
+                          setOgDragActive(true)
+                        }}
+                        onDragLeave={(e) => {
+                          e.preventDefault()
+                          setOgDragActive(false)
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          setOgDragActive(false)
+                          const droppedFile = e.dataTransfer?.files?.[0]
+                          if (droppedFile) handleOgFileSelect(droppedFile)
+                        }}
+                        className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition-colors ${
+                          ogDragActive
+                            ? 'border-[#785308] bg-[#FFE7A0]/50'
+                            : 'border-[#111114]/20 bg-white/80 hover:border-[#785308]/60 hover:bg-white'
+                        }`}
+                      >
+                        <input
+                          ref={ogFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const selected = e.target.files?.[0]
+                            if (selected) handleOgFileSelect(selected)
+                          }}
+                        />
+                        <p className="text-xs font-medium text-[#111114]">
+                          {ogOptimizing
+                            ? 'Optimizing image...'
+                            : 'Drag & drop an image here, or click to browse'}
+                        </p>
+                        <p className="mt-1 text-[11px] text-[#52525B]">
+                          Auto-scales up to 1200×630 and compresses to WebP/JPEG automatically.
+                        </p>
+                      </div>
+
+                      {ogOptimizeNote && (
+                        <p className="mt-2 font-mono-label text-[11px] text-[#785308]">
+                          {ogOptimizeNote}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Image URL / Path Input */}
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
@@ -1415,6 +1607,7 @@ function AdminWorkspace({ user, onSignOut }) {
                           setOgImageInput(e.target.value)
                           setOgImageError('')
                           setOgPreviewFailed(false)
+                          setOgOptimizeNote('')
                         }}
                         placeholder={DEFAULT_OG_IMAGE_URL}
                         className="flex-1 rounded-xl border border-[#111114]/15 bg-white px-3.5 py-2 text-xs text-[#111114] placeholder:text-[#52525B]/60 focus:border-[#785308] focus:outline-none"
@@ -1450,6 +1643,7 @@ function AdminWorkspace({ user, onSignOut }) {
                             setOgImageInput('')
                             setOgImageError('')
                             setOgPreviewFailed(false)
+                            setOgOptimizeNote('')
                             updateEffectSettings({ ogImageUrl: '' })
                             flashStatus('Open Graph image reset to default.')
                           }}
@@ -1461,7 +1655,7 @@ function AdminWorkspace({ user, onSignOut }) {
                     </div>
 
                     {ogImageError && (
-                      <p className="mt-2 text-xs font-medium text-[#9E1B24]">{ogImageError}</p>
+                      <p className="text-xs font-medium text-[#9E1B24]">{ogImageError}</p>
                     )}
 
                     {/* Live 1200x630 Preview Card */}
@@ -1471,8 +1665,9 @@ function AdminWorkspace({ user, onSignOut }) {
                         draftNormalized === null
                           ? resolveOgImageUrl(effectSettings.ogImageUrl)
                           : resolveOgImageUrl(draftNormalized)
+                      const previewTitle = resolveOgTitle(ogTitleInput)
                       return (
-                        <div className="mt-4 overflow-hidden rounded-xl border border-[#111114]/15 bg-white">
+                        <div className="overflow-hidden rounded-xl border border-[#111114]/15 bg-white">
                           <div className="relative aspect-[1200/630] w-full overflow-hidden bg-[#111114]/5">
                             {ogPreviewFailed ? (
                               <div className="flex h-full w-full items-center justify-center px-4 text-center text-xs text-[#52525B]">
@@ -1492,10 +1687,13 @@ function AdminWorkspace({ user, onSignOut }) {
                               cg-sapphire-studio.vercel.app
                             </p>
                             <p className="mt-0.5 text-xs font-semibold text-[#111114]">
-                              Indranil Roy — CG Sapphire Studio
+                              {previewTitle}
                             </p>
                             <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
-                              Active source: {previewSrc}
+                              Active source:{' '}
+                              {previewSrc.startsWith('data:image/')
+                                ? 'Optimized uploaded image (embedded)'
+                                : previewSrc}
                             </p>
                           </div>
                         </div>
