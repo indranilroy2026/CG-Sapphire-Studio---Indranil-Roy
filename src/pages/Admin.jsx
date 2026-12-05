@@ -229,9 +229,11 @@ function AdminWorkspace({ user, onSignOut }) {
         const subFolders = []
         for (const item of data) {
           if (!item.name || item.name === '.emptyFolderPlaceholder') continue
-          const isFolder = item.id === null || !item.metadata || item.name.endsWith('/')
           const cleanName = item.name.replace(/\/+$/, '')
           const fullPath = folderPath ? `${folderPath}/${cleanName}` : cleanName
+          const looksLikeImageFile = /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(cleanName)
+          const isFolder =
+            !looksLikeImageFile && (item.id === null || !item.metadata || item.name.endsWith('/'))
 
           if (isFolder) {
             if (depth < 2) subFolders.push(fullPath)
@@ -279,6 +281,7 @@ function AdminWorkspace({ user, onSignOut }) {
       const result = await optimizeOgImageFile(file)
       let finalUrl = result.dataUrl
       let uploadedPublic = false
+      let uploadErrMsg = ''
 
       if (isSupabaseConfigured && supabase && result.blob) {
         const storagePath = `og-images/og-${Date.now()}.${result.format}`
@@ -288,7 +291,9 @@ function AdminWorkspace({ user, onSignOut }) {
             contentType: result.mimeType,
             upsert: true,
           })
-        if (!uploadErr) {
+        if (uploadErr) {
+          uploadErrMsg = uploadErr.message || 'Storage upload failed'
+        } else {
           const { data: pub } = supabase.storage.from('studio-media').getPublicUrl(storagePath)
           if (pub?.publicUrl) {
             finalUrl = pub.publicUrl
@@ -300,7 +305,7 @@ function AdminWorkspace({ user, onSignOut }) {
       setOgImageInput(finalUrl)
       updateEffectSettings({ ogImageUrl: finalUrl })
       const uploadedEntry = {
-        label: file.name || (uploadedPublic ? 'Uploaded OG Image' : 'Optimized OG Image'),
+        label: uploadedPublic ? `og-images/${file.name || 'og-image'}` : file.name || 'Optimized OG Image',
         url: finalUrl,
       }
       setOgUploadedImages((prev) => [
@@ -315,7 +320,11 @@ function AdminWorkspace({ user, onSignOut }) {
       }
       setOgOptimizeNote(
         `Optimized ${result.origW}×${result.origH} (${formatBytes(result.originalBytes)}) → ${result.width}×${result.height} ${result.format.toUpperCase()} (${formatBytes(result.optimizedBytes)})${
-          uploadedPublic ? ' · Uploaded to public URL' : ' · Local preview only'
+          uploadedPublic
+            ? ' · Uploaded to public Supabase URL'
+            : uploadErrMsg
+              ? ` · Local preview (${uploadErrMsg})`
+              : ' · Local preview only'
         }`
       )
       flashStatus(
