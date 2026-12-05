@@ -407,15 +407,21 @@ export default function Hero() {
       </div>
 
       {/* LAYER 2: Foreground Cutout Portrait (z-10 mobile, z-20 desktop) */}
-      <div className="pointer-events-none relative z-10 flex w-full flex-1 items-end justify-center select-none md:z-20 lg:landscape:static lg:landscape:w-auto lg:landscape:flex-none">
+      <div
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
+        className="pointer-events-none relative z-10 flex w-full flex-1 items-end justify-center select-none md:z-20 lg:landscape:static lg:landscape:w-auto lg:landscape:flex-none"
+      >
         {customHeroLandscapeImageUrl && (
           <img
             src={customHeroLandscapeImageUrl}
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
+            draggable={false}
+            onDragStart={(e) => e.preventDefault()}
             onClick={handlePortraitClick}
-            className={`hero-portrait-mask hero-portrait-responsive hidden drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 md:landscape:block ${
+            className={`hero-portrait-mask hero-portrait-responsive hidden select-none drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 md:landscape:block ${
               effectSettings.heroCursorToggleEnabled
                 ? activeCursorMode === 'normal'
                   ? 'pointer-events-auto cursor-pointer'
@@ -425,6 +431,8 @@ export default function Hero() {
             style={{
               translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
               willChange: 'transform, translate',
+              WebkitUserDrag: 'none',
+              userSelect: 'none',
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
               '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
               '--portrait-max-h-mobile': HERO_PORTRAIT.mobile.maxHeight,
@@ -452,8 +460,10 @@ export default function Hero() {
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
+            draggable={false}
+            onDragStart={(e) => e.preventDefault()}
             onClick={handlePortraitClick}
-            className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
+            className={`hero-portrait-mask hero-portrait-responsive select-none drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
               effectSettings.heroCursorToggleEnabled
                 ? activeCursorMode === 'normal'
                   ? 'pointer-events-auto cursor-pointer'
@@ -463,6 +473,8 @@ export default function Hero() {
             style={{
               translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
               willChange: 'transform, translate',
+              WebkitUserDrag: 'none',
+              userSelect: 'none',
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
               '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
               '--portrait-max-h-mobile': HERO_PORTRAIT.mobile.maxHeight,
@@ -504,8 +516,10 @@ export default function Hero() {
               alt="Indranil Roy"
               fetchPriority="high"
               decoding="sync"
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
               onClick={handlePortraitClick}
-              className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
+              className={`hero-portrait-mask hero-portrait-responsive select-none drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
                 effectSettings.heroCursorToggleEnabled
                   ? activeCursorMode === 'normal'
                     ? 'pointer-events-auto cursor-pointer'
@@ -515,6 +529,8 @@ export default function Hero() {
               style={{
                 translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
                 willChange: 'transform, translate',
+                WebkitUserDrag: 'none',
+                userSelect: 'none',
                 '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
                 '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
                 '--portrait-max-h-mobile': HERO_PORTRAIT.mobile.maxHeight,
