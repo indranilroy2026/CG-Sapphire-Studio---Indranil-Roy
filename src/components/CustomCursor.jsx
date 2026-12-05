@@ -2,12 +2,12 @@ import { useEffect, useRef } from 'react'
 
 const TRAIL_COUNT = 6
 const TRAIL_CONFIG = [
-  { size: 5.5, opacity: 0.42, color: '#9E1B24' },
-  { size: 5, opacity: 0.34, color: '#111114' },
-  { size: 4.5, opacity: 0.28, color: '#9E1B24' },
-  { size: 4, opacity: 0.22, color: '#111114' },
-  { size: 3.5, opacity: 0.16, color: '#9E1B24' },
-  { size: 2.5, opacity: 0.12, color: '#111114' },
+  { size: 5.5, opacity: 0.4, color: '#9E1B24' },
+  { size: 5, opacity: 0.32, color: '#111114' },
+  { size: 4.5, opacity: 0.26, color: '#9E1B24' },
+  { size: 4, opacity: 0.2, color: '#111114' },
+  { size: 3.5, opacity: 0.15, color: '#9E1B24' },
+  { size: 2.5, opacity: 0.1, color: '#111114' },
 ]
 
 const INTERACTIVE_SELECTOR = 'a, button, [role="button"], summary'
@@ -56,6 +56,9 @@ export default function CustomCursor() {
 
     let targetX = -100
     let targetY = -100
+    let prevX = -100
+    let prevY = -100
+    let currentScale = 1
     let visible = false
     let overForm = false
     let isHoveringInteractive = false
@@ -70,6 +73,10 @@ export default function CustomCursor() {
     }
 
     const tick = () => {
+      const speed = Math.hypot(targetX - prevX, targetY - prevY)
+      prevX = targetX
+      prevY = targetY
+
       // Head dot follows pointer tightly for zero-lag feel
       points[0].x += (targetX - points[0].x) * 0.65
       points[0].y += (targetY - points[0].y) * 0.65
@@ -83,12 +90,24 @@ export default function CustomCursor() {
         points[0].y = targetY
       }
 
-      // Trailing dots follow previous dot smoothly and tuck under head when idle
+      // Map speed to smooth scale between 1.0 (rest) and 3.0 (fast flicks, ~24px)
+      const velocityScale = Math.min(3.0, 1.0 + speed * 0.032)
+      const hoverMinScale = isHoveringInteractive ? 1.5 : 1.0
+      const targetScale = Math.max(hoverMinScale, velocityScale)
+      currentScale += (targetScale - currentScale) * 0.16
+
+      if (Math.abs(targetScale - currentScale) >= 0.005) {
+        moving = true
+      } else {
+        currentScale = targetScale
+      }
+
+      // Trailing dots follow previous dot smoothly and tuck under head when stopped
       for (let i = 1; i <= TRAIL_COUNT; i += 1) {
         const prev = points[i - 1]
         const curr = points[i]
-        curr.x += (prev.x - curr.x) * 0.42
-        curr.y += (prev.y - curr.y) * 0.42
+        curr.x += (prev.x - curr.x) * 0.4
+        curr.y += (prev.y - curr.y) * 0.4
 
         if (Math.abs(prev.x - curr.x) >= 0.08 || Math.abs(prev.y - curr.y) >= 0.08) {
           moving = true
@@ -100,9 +119,11 @@ export default function CustomCursor() {
 
       const mainEl = mainDotRef.current
       if (mainEl) {
-        const scale = isHoveringInteractive ? 1.6 : 1
-        mainEl.style.transform = `translate3d(${points[0].x.toFixed(2)}px, ${points[0].y.toFixed(2)}px, 0) translate(-50%, -50%) scale(${scale})`
+        mainEl.style.transform = `translate3d(${points[0].x.toFixed(2)}px, ${points[0].y.toFixed(2)}px, 0) translate(-50%, -50%) scale(${currentScale.toFixed(3)})`
         mainEl.style.backgroundColor = isHoveringInteractive ? '#9E1B24' : '#111114'
+        mainEl.style.boxShadow = isHoveringInteractive
+          ? '0 0 0 2px rgba(158, 27, 36, 0.32)'
+          : 'none'
       }
 
       for (let i = 0; i < TRAIL_COUNT; i += 1) {
@@ -136,6 +157,8 @@ export default function CustomCursor() {
       targetY = e.clientY
 
       if (firstShow) {
+        prevX = targetX
+        prevY = targetY
         for (let i = 0; i <= TRAIL_COUNT; i += 1) {
           points[i].x = targetX
           points[i].y = targetY
@@ -219,14 +242,14 @@ export default function CustomCursor() {
           position: 'fixed',
           top: 0,
           left: 0,
-          width: '7px',
-          height: '7px',
+          width: '8px',
+          height: '8px',
           borderRadius: '9999px',
           backgroundColor: '#111114',
           border: '1px solid #F5F2EB',
           boxSizing: 'border-box',
           willChange: 'transform',
-          transition: 'background-color 150ms ease',
+          transition: 'background-color 150ms ease, box-shadow 150ms ease',
           transform: 'translate3d(-100px, -100px, 0) translate(-50%, -50%) scale(1)',
         }}
       />
