@@ -7,6 +7,7 @@ import CvStrip from '../components/CvStrip'
 import Footer from '../components/Footer'
 import CvModal from '../components/CvModal'
 import { useSiteSettings } from '../data/siteSettingsStore'
+import { scrollToSection } from '../utils/smoothScroll'
 
 export default function Home({ openCvOnMount = false }) {
   const [cvModalOpen, setCvModalOpen] = useState(openCvOnMount)
@@ -24,10 +25,7 @@ export default function Home({ openCvOnMount = false }) {
     if (!location.hash) return
     const targetId = location.hash.replace(/^#/, '')
     const timer = window.setTimeout(() => {
-      const el = document.getElementById(targetId)
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth' })
-      }
+      scrollToSection(targetId)
     }, 60)
     return () => window.clearTimeout(timer)
   }, [location.hash])

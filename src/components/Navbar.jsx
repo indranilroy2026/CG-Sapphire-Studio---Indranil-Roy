@@ -13,7 +13,7 @@ const NAV_LINKS = [
 ]
 
 export default function Navbar() {
-  const [atHeroTop, setAtHeroTop] = useState(true)
+  const [overHero, setOverHero] = useState(true)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
   const { home_content: homeContent } = useSiteSettings()
@@ -27,20 +27,26 @@ export default function Navbar() {
 
   useEffect(() => {
     if (!isHomeRoute) {
-      setAtHeroTop(false)
+      setOverHero(false)
       return
     }
 
-    const updateNavState = () => {
-      setAtHeroTop(window.scrollY <= 1)
+    const updateOverHero = () => {
+      const heroEl = document.querySelector('section[aria-label="Hero"]')
+      if (heroEl) {
+        const rect = heroEl.getBoundingClientRect()
+        setOverHero(rect.bottom > 72)
+      } else {
+        setOverHero(window.scrollY < Math.max(0, window.innerHeight - 72))
+      }
     }
 
-    updateNavState()
-    window.addEventListener('scroll', updateNavState, { passive: true })
-    window.addEventListener('resize', updateNavState, { passive: true })
+    updateOverHero()
+    window.addEventListener('scroll', updateOverHero, { passive: true })
+    window.addEventListener('resize', updateOverHero, { passive: true })
     return () => {
-      window.removeEventListener('scroll', updateNavState)
-      window.removeEventListener('resize', updateNavState)
+      window.removeEventListener('scroll', updateOverHero)
+      window.removeEventListener('resize', updateOverHero)
     }
   }, [isHomeRoute, location.pathname])
 
@@ -48,13 +54,13 @@ export default function Navbar() {
     setMobileOpen(false)
   }, [location.pathname])
 
-  const showFrosted = !atHeroTop || mobileOpen
+  const showFrosted = !overHero || mobileOpen
 
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-50 isolate transition-colors duration-300 ${
         showFrosted
-          ? 'bg-[#EDEFF2]/85 backdrop-blur-md'
+          ? 'bg-[#F5F2EB]/85 backdrop-blur-md'
           : 'bg-transparent backdrop-blur-none'
       }`}
       style={{
@@ -65,9 +71,7 @@ export default function Navbar() {
       <div className="w-full px-6 lg:px-10 xl:px-12">
         <nav
           aria-label="Primary Navigation"
-          className={`flex h-16 items-center justify-between border-b transition-colors duration-300 ${
-            showFrosted ? 'border-black/15' : 'border-transparent'
-          }`}
+          className="flex h-16 items-center justify-between border-b border-black/15"
         >
           <Link
             to="/"
