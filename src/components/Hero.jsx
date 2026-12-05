@@ -101,7 +101,7 @@ export default function Hero() {
   const sectionRef = useRef(null)
   const { home_content: homeContent } = useSiteSettings()
   const [effectSettings] = useEffectSettings()
-  const [, , toggleCursorMode] = useActiveCursorMode()
+  const [activeCursorMode, , toggleCursorMode] = useActiveCursorMode()
   const customHeroImageUrl = homeContent?.heroImageUrl || ''
   const customHeroLandscapeImageUrl = homeContent?.heroLandscapeImageUrl || ''
   const customHeroBgImageUrl = homeContent?.heroBgImageUrl || ''
@@ -417,7 +417,9 @@ export default function Hero() {
             onClick={handlePortraitClick}
             className={`hero-portrait-mask hero-portrait-responsive hidden drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 md:landscape:block ${
               effectSettings.heroCursorToggleEnabled
-                ? 'pointer-events-auto cursor-pointer'
+                ? activeCursorMode === 'normal'
+                  ? 'pointer-events-auto cursor-pointer'
+                  : 'pointer-events-auto'
                 : 'pointer-events-none'
             }`}
             style={{
@@ -453,7 +455,9 @@ export default function Hero() {
             onClick={handlePortraitClick}
             className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
               effectSettings.heroCursorToggleEnabled
-                ? 'pointer-events-auto cursor-pointer'
+                ? activeCursorMode === 'normal'
+                  ? 'pointer-events-auto cursor-pointer'
+                  : 'pointer-events-auto'
                 : 'pointer-events-none'
             } ${customHeroLandscapeImageUrl ? 'md:landscape:hidden' : ''}`}
             style={{
@@ -503,7 +507,9 @@ export default function Hero() {
               onClick={handlePortraitClick}
               className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
                 effectSettings.heroCursorToggleEnabled
-                  ? 'pointer-events-auto cursor-pointer'
+                  ? activeCursorMode === 'normal'
+                    ? 'pointer-events-auto cursor-pointer'
+                    : 'pointer-events-auto'
                   : 'pointer-events-none'
               }`}
               style={{

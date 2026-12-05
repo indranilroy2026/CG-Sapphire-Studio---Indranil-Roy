@@ -61,11 +61,7 @@ export default function CustomCursor() {
       styleEl.setAttribute('data-custom-cursor', 'true')
       styleEl.textContent = `
         html.has-custom-cursor,
-        html.has-custom-cursor body,
-        html.has-custom-cursor a,
-        html.has-custom-cursor button,
-        html.has-custom-cursor [role="button"],
-        html.has-custom-cursor label {
+        html.has-custom-cursor *:not(input):not(textarea):not(select):not([contenteditable="true"]) {
           cursor: none !important;
         }
         html.has-custom-cursor input,
