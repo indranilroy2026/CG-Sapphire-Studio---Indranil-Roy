@@ -93,26 +93,8 @@ const ANCHOR_FLEX = { left: 'flex-start', center: 'center', right: 'flex-end' }
 const ANCHOR_ML = { left: '0', center: 'auto', right: 'auto' }
 const ANCHOR_MR = { left: 'auto', center: 'auto', right: '0' }
 
-// 30 lightweight deterministic ink specks & fine paintbrush strokes
-const HERO_INK_SPECKS = Array.from({ length: 30 }, (_, i) => {
-  const colors = ['#111114', '#9E1B24', '#B45309']
-  const isStroke = i % 3 === 0
-  return {
-    id: i,
-    xPct: ((i * 37 + 11) % 88) + 6,
-    yPct: ((i * 53 + 17) % 80) + 10,
-    w: isStroke ? 14 + (i % 4) * 5 : 4 + (i % 3) * 2,
-    h: isStroke ? 2.5 + (i % 2) : 4 + (i % 3) * 2,
-    rot: ((i * 41) % 160) - 80,
-    color: colors[i % colors.length],
-    opacity: 0.34 + (i % 5) * 0.06,
-    isStroke,
-  }
-})
-
 export default function Hero() {
   const sectionRef = useRef(null)
-  const speckRefs = useRef([])
   const { home_content: homeContent } = useSiteSettings()
   const customHeroImageUrl = homeContent?.heroImageUrl || ''
   const customHeroLandscapeImageUrl = homeContent?.heroLandscapeImageUrl || ''
@@ -134,24 +116,7 @@ export default function Hero() {
     let targetY = 0
     let curX = 0
     let curY = 0
-    let pointerActive = false
-    let pointerPxX = 0
-    let pointerPxY = 0
-    let sectionWidth = el.clientWidth || 1
-    let sectionHeight = el.clientHeight || 1
-    const speckOffsets = HERO_INK_SPECKS.map(() => ({ x: 0, y: 0 }))
     let rafId = 0
-
-    const resetSpecks = () => {
-      for (let i = 0; i < HERO_INK_SPECKS.length; i += 1) {
-        speckOffsets[i].x = 0
-        speckOffsets[i].y = 0
-        const node = speckRefs.current[i]
-        if (node) {
-          node.style.transform = `translate3d(0px, 0px, 0) rotate(${HERO_INK_SPECKS[i].rot}deg)`
-        }
-      }
-    }
 
     const tick = () => {
       const dx = targetX - curX
@@ -159,61 +124,17 @@ export default function Hero() {
       curX += dx * 0.08
       curY += dy * 0.08
 
-      let specksMoving = false
-      const radius = 220
-
-      for (let i = 0; i < HERO_INK_SPECKS.length; i += 1) {
-        const spec = HERO_INK_SPECKS[i]
-        let goalX = 0
-        let goalY = 0
-
-        if (pointerActive) {
-          const restX = (spec.xPct / 100) * sectionWidth
-          const restY = (spec.yPct / 100) * sectionHeight
-          const vx = restX - pointerPxX
-          const vy = restY - pointerPxY
-          const dist = Math.hypot(vx, vy)
-          if (dist > 0.5 && dist < radius) {
-            const strength = (1 - dist / radius) * 28
-            goalX = (vx / dist) * strength
-            goalY = (vy / dist) * strength
-          }
-        }
-
-        const off = speckOffsets[i]
-        off.x += (goalX - off.x) * 0.12
-        off.y += (goalY - off.y) * 0.12
-
-        if (Math.abs(goalX - off.x) >= 0.04 || Math.abs(goalY - off.y) >= 0.04) {
-          specksMoving = true
-        } else {
-          off.x = goalX
-          off.y = goalY
-        }
-
-        const node = speckRefs.current[i]
-        if (node) {
-          const tilt = spec.rot + off.x * 0.4
-          node.style.transform = `translate3d(${off.x.toFixed(2)}px, ${off.y.toFixed(2)}px, 0) rotate(${tilt.toFixed(1)}deg)`
-        }
-      }
-
-      const parallaxSettled =
-        Math.abs(targetX - curX) < 0.0005 && Math.abs(targetY - curY) < 0.0005
-
-      if (parallaxSettled) {
+      if (Math.abs(targetX - curX) < 0.0005 && Math.abs(targetY - curY) < 0.0005) {
         curX = targetX
         curY = targetY
-      }
-
-      el.style.setProperty('--px', curX.toFixed(4))
-      el.style.setProperty('--py', curY.toFixed(4))
-
-      if (parallaxSettled && !specksMoving) {
+        el.style.setProperty('--px', curX.toFixed(4))
+        el.style.setProperty('--py', curY.toFixed(4))
         rafId = 0
         return
       }
 
+      el.style.setProperty('--px', curX.toFixed(4))
+      el.style.setProperty('--py', curY.toFixed(4))
       rafId = window.requestAnimationFrame(tick)
     }
 
@@ -227,20 +148,14 @@ export default function Hero() {
       if (e.pointerType === 'touch' || reducedMq.matches) return
       const rect = el.getBoundingClientRect()
       if (!rect.width || !rect.height) return
-      sectionWidth = rect.width
-      sectionHeight = rect.height
-      pointerActive = true
-      pointerPxX = e.clientX - rect.left
-      pointerPxY = e.clientY - rect.top
-      const nx = (pointerPxX / rect.width) * 2 - 1
-      const ny = (pointerPxY / rect.height) * 2 - 1
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1
       targetX = Math.max(-1, Math.min(1, nx))
       targetY = Math.max(-1, Math.min(1, ny))
       schedule()
     }
 
     const handleMouseLeave = () => {
-      pointerActive = false
       targetX = 0
       targetY = 0
       schedule()
@@ -248,7 +163,6 @@ export default function Hero() {
 
     const handleMotionChange = () => {
       if (reducedMq.matches) {
-        pointerActive = false
         targetX = 0
         targetY = 0
         curX = 0
@@ -259,7 +173,6 @@ export default function Hero() {
         }
         el.style.setProperty('--px', '0')
         el.style.setProperty('--py', '0')
-        resetSpecks()
       }
     }
 
@@ -346,33 +259,6 @@ export default function Hero() {
           />
         </picture>
       )}
-      </div>
-
-      {/* Subtle Ink & Paintbrush Specks (z-[5], behind text & portrait) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[5] overflow-hidden select-none"
-      >
-        {HERO_INK_SPECKS.map((spec, idx) => (
-          <span
-            key={spec.id}
-            ref={(node) => {
-              speckRefs.current[idx] = node
-            }}
-            style={{
-              position: 'absolute',
-              left: `${spec.xPct}%`,
-              top: `${spec.yPct}%`,
-              width: `${spec.w}px`,
-              height: `${spec.h}px`,
-              borderRadius: spec.isStroke ? '9999px' : '50%',
-              backgroundColor: spec.color,
-              opacity: spec.opacity,
-              transform: `translate3d(0px, 0px, 0) rotate(${spec.rot}deg)`,
-              willChange: 'transform',
-            }}
-          />
-        ))}
       </div>
 
       {/* Top misty-silver legibility gradient for stacked/portrait views */}
