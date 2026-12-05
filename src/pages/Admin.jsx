@@ -58,6 +58,7 @@ import {
   DEFAULT_OG_TITLE,
   normalizeOgImageUrl,
   normalizeOgTitle,
+  resolveCrawlerOgImageUrl,
   resolveOgImageUrl,
   resolveOgTitle,
   useEffectSettings,
@@ -158,8 +159,12 @@ async function optimizeOgImageFile(file) {
 
     const base64Part = dataUrl.split(',')[1] || ''
     const optimizedBytes = Math.round((base64Part.length * 3) / 4)
+    const mimeType = format === 'webp' ? 'image/webp' : 'image/jpeg'
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, mimeType, 0.82))
     return {
       dataUrl,
+      blob,
+      mimeType,
       width: targetW,
       height: targetH,
       origW,
@@ -211,12 +216,38 @@ function AdminWorkspace({ user, onSignOut }) {
     setOgOptimizing(true)
     try {
       const result = await optimizeOgImageFile(file)
-      setOgImageInput(result.dataUrl)
-      updateEffectSettings({ ogImageUrl: result.dataUrl })
+      let finalUrl = result.dataUrl
+      let uploadedPublic = false
+
+      if (isSupabaseConfigured && supabase && result.blob) {
+        const storagePath = `og-images/og-${Date.now()}.${result.format}`
+        const { error: uploadErr } = await supabase.storage
+          .from('studio-media')
+          .upload(storagePath, result.blob, {
+            contentType: result.mimeType,
+            upsert: true,
+          })
+        if (!uploadErr) {
+          const { data: pub } = supabase.storage.from('studio-media').getPublicUrl(storagePath)
+          if (pub?.publicUrl) {
+            finalUrl = pub.publicUrl
+            uploadedPublic = true
+          }
+        }
+      }
+
+      setOgImageInput(finalUrl)
+      updateEffectSettings({ ogImageUrl: finalUrl })
       setOgOptimizeNote(
-        `Optimized ${result.origW}×${result.origH} (${formatBytes(result.originalBytes)}) → ${result.width}×${result.height} ${result.format.toUpperCase()} (${formatBytes(result.optimizedBytes)})`
+        `Optimized ${result.origW}×${result.origH} (${formatBytes(result.originalBytes)}) → ${result.width}×${result.height} ${result.format.toUpperCase()} (${formatBytes(result.optimizedBytes)})${
+          uploadedPublic ? ' · Uploaded to public URL' : ' · Local preview only'
+        }`
       )
-      flashStatus('Open Graph image optimized and saved.')
+      flashStatus(
+        uploadedPublic
+          ? 'Open Graph image optimized and uploaded to a public URL.'
+          : 'Open Graph image optimized for local preview.'
+      )
     } catch (err) {
       setOgImageError(err?.message || 'Could not optimize the selected image.')
     } finally {
@@ -1778,36 +1809,60 @@ function AdminWorkspace({ user, onSignOut }) {
                         draftNormalized === null
                           ? resolveOgImageUrl(effectSettings.ogImageUrl)
                           : resolveOgImageUrl(draftNormalized)
+                      const crawlerSrc = resolveCrawlerOgImageUrl(previewSrc)
+                      const isEmbeddedDataUrl = previewSrc.startsWith('data:image/')
                       const previewTitle = resolveOgTitle(ogTitleInput)
                       return (
-                        <div className="overflow-hidden rounded-xl border border-[#111114]/15 bg-white">
-                          <div className="relative aspect-[1200/630] w-full overflow-hidden bg-[#111114]/5">
-                            {ogPreviewFailed ? (
-                              <div className="flex h-full w-full items-center justify-center px-4 text-center text-xs text-[#52525B]">
-                                Preview unavailable — check that the image URL or path is reachable.
-                              </div>
-                            ) : (
-                              <img
-                                src={previewSrc}
-                                alt="Open Graph 1200x630 preview"
-                                onError={() => setOgPreviewFailed(true)}
-                                className="h-full w-full object-cover"
-                              />
-                            )}
-                          </div>
-                          <div className="border-t border-[#111114]/10 px-4 py-2.5">
-                            <p className="font-mono-label text-[10px] tracking-[0.14em] text-[#785308] uppercase">
-                              cg-sapphire-studio.vercel.app
-                            </p>
-                            <p className="mt-0.5 text-xs font-semibold text-[#111114]">
-                              {previewTitle}
-                            </p>
-                            <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
-                              Active source:{' '}
-                              {previewSrc.startsWith('data:image/')
-                                ? 'Optimized uploaded image (embedded)'
-                                : previewSrc}
-                            </p>
+                        <div className="space-y-3">
+                          {isEmbeddedDataUrl && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#785308]/25 bg-white px-3.5 py-2.5 text-[11px] text-[#52525B]">
+                              <span>
+                                Social crawlers require a public{' '}
+                                <code className="rounded bg-[#FFF6DD] px-1 py-0.5">https://</code> or{' '}
+                                <code className="rounded bg-[#FFF6DD] px-1 py-0.5">/images/...</code> URL.
+                                Save the optimized file into{' '}
+                                <code className="rounded bg-[#FFF6DD] px-1 py-0.5">public/images/</code> or paste a public URL for live sharing; crawlers currently fall back to{' '}
+                                <code className="rounded bg-[#FFF6DD] px-1 py-0.5">{DEFAULT_OG_IMAGE_URL}</code>.
+                              </span>
+                              <a
+                                href={previewSrc}
+                                download={
+                                  previewSrc.startsWith('data:image/jpeg')
+                                    ? 'og-preview.jpg'
+                                    : 'og-preview.webp'
+                                }
+                                className="shrink-0 cursor-pointer rounded-full border border-[#785308]/30 bg-[#FFF6DD] px-3 py-1 font-medium text-[#785308] transition-colors hover:bg-[#FFE7A0]"
+                              >
+                                Download Optimized
+                              </a>
+                            </div>
+                          )}
+                          <div className="overflow-hidden rounded-xl border border-[#111114]/15 bg-white">
+                            <div className="relative aspect-[1200/630] w-full overflow-hidden bg-[#111114]/5">
+                              {ogPreviewFailed ? (
+                                <div className="flex h-full w-full items-center justify-center px-4 text-center text-xs text-[#52525B]">
+                                  Preview unavailable — check that the image URL or path is reachable.
+                                </div>
+                              ) : (
+                                <img
+                                  src={previewSrc}
+                                  alt="Open Graph 1200x630 preview"
+                                  onError={() => setOgPreviewFailed(true)}
+                                  className="h-full w-full object-cover"
+                                />
+                              )}
+                            </div>
+                            <div className="border-t border-[#111114]/10 px-4 py-2.5">
+                              <p className="font-mono-label text-[10px] tracking-[0.14em] text-[#785308] uppercase">
+                                cg-sapphire-studio.vercel.app
+                              </p>
+                              <p className="mt-0.5 text-xs font-semibold text-[#111114]">
+                                {previewTitle}
+                              </p>
+                              <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
+                                Crawler meta URL: {crawlerSrc}
+                              </p>
+                            </div>
                           </div>
                         </div>
                       )
