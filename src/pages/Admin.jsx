@@ -1312,12 +1312,12 @@ function AdminWorkspace({ user, onSignOut }) {
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {[
                       {
-                        key: 'customCursorEnabled',
-                        label: 'Custom Cursor & Trail',
+                        key: 'clickSparksEnabled',
+                        label: 'Click Sparkles & Embers',
                       },
                       {
-                        key: 'clickSparksEnabled',
-                        label: 'Click Sparks & Embers',
+                        key: 'heroCursorToggleEnabled',
+                        label: 'Hero Image Cursor Switch',
                       },
                     ].map((item) => {
                       const isOn = effectSettings[item.key] !== false
@@ -1346,6 +1346,41 @@ function AdminWorkspace({ user, onSignOut }) {
                         </label>
                       )
                     })}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#111114]/12 bg-[#FFF6DD] px-4 py-3 text-xs font-medium">
+                    <div>
+                      <span>Initial Cursor on Page Load</span>
+                      <p className="text-[11px] font-normal text-[#52525B]">
+                        Starting cursor mode when a visitor opens the site.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {[
+                        { id: 'circle', label: 'Circle' },
+                        { id: 'normal', label: 'Normal' },
+                      ].map((opt) => {
+                        const active =
+                          (effectSettings.initialCursorMode || 'circle') === opt.id
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              updateEffectSettings({ initialCursorMode: opt.id })
+                              flashStatus(`Initial cursor set to ${opt.label}.`)
+                            }}
+                            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                              active
+                                ? 'bg-[#FFE7A0] text-[#111114] shadow-xs'
+                                : 'border border-[#111114]/15 bg-white text-[#52525B] hover:text-[#111114]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                 </div>
 

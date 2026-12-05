@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 
 export const EFFECT_SETTINGS_KEY = 'cgsapphire_effect_settings'
 export const EFFECT_SETTINGS_EVENT = 'cgsapphire-effect-settings-updated'
+export const ACTIVE_CURSOR_MODE_EVENT = 'cgsapphire-active-cursor-mode-updated'
 
 export const DEFAULT_EFFECT_SETTINGS = {
-  customCursorEnabled: true,
   clickSparksEnabled: true,
+  heroCursorToggleEnabled: true,
+  initialCursorMode: 'circle', // 'circle' | 'normal'
 }
 
 export function getEffectSettings() {
@@ -15,18 +17,45 @@ export function getEffectSettings() {
     if (!raw) return DEFAULT_EFFECT_SETTINGS
     const parsed = JSON.parse(raw)
     return {
-      customCursorEnabled:
-        typeof parsed?.customCursorEnabled === 'boolean'
-          ? parsed.customCursorEnabled
-          : DEFAULT_EFFECT_SETTINGS.customCursorEnabled,
       clickSparksEnabled:
         typeof parsed?.clickSparksEnabled === 'boolean'
           ? parsed.clickSparksEnabled
           : DEFAULT_EFFECT_SETTINGS.clickSparksEnabled,
+      heroCursorToggleEnabled:
+        typeof parsed?.heroCursorToggleEnabled === 'boolean'
+          ? parsed.heroCursorToggleEnabled
+          : DEFAULT_EFFECT_SETTINGS.heroCursorToggleEnabled,
+      initialCursorMode:
+        parsed?.initialCursorMode === 'normal' || parsed?.initialCursorMode === 'circle'
+          ? parsed.initialCursorMode
+          : DEFAULT_EFFECT_SETTINGS.initialCursorMode,
     }
   } catch {
     return DEFAULT_EFFECT_SETTINGS
   }
+}
+
+let sessionCursorMode = null
+
+export function getActiveCursorMode() {
+  if (sessionCursorMode === 'circle' || sessionCursorMode === 'normal') {
+    return sessionCursorMode
+  }
+  return getEffectSettings().initialCursorMode
+}
+
+export function setActiveCursorMode(mode) {
+  const valid = mode === 'normal' ? 'normal' : 'circle'
+  sessionCursorMode = valid
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ACTIVE_CURSOR_MODE_EVENT, { detail: valid }))
+  }
+  return valid
+}
+
+export function toggleActiveCursorMode() {
+  const next = getActiveCursorMode() === 'circle' ? 'normal' : 'circle'
+  return setActiveCursorMode(next)
 }
 
 export function saveEffectSettings(nextSettings) {
@@ -62,8 +91,33 @@ export function useEffectSettings() {
     const current = getEffectSettings()
     const next = saveEffectSettings({ ...current, ...patch })
     setSettings(next)
+    if (patch?.initialCursorMode) {
+      setActiveCursorMode(patch.initialCursorMode)
+    }
     return next
   }
 
   return [settings, updateSettings]
+}
+
+export function useActiveCursorMode() {
+  const [mode, setMode] = useState(() => getActiveCursorMode())
+
+  useEffect(() => {
+    const sync = () => setMode(getActiveCursorMode())
+    const handleStorage = () => {
+      sessionCursorMode = null
+      sync()
+    }
+    window.addEventListener(ACTIVE_CURSOR_MODE_EVENT, sync)
+    window.addEventListener(EFFECT_SETTINGS_EVENT, sync)
+    window.addEventListener('storage', handleStorage)
+    return () => {
+      window.removeEventListener(ACTIVE_CURSOR_MODE_EVENT, sync)
+      window.removeEventListener(EFFECT_SETTINGS_EVENT, sync)
+      window.removeEventListener('storage', handleStorage)
+    }
+  }, [])
+
+  return [mode, setActiveCursorMode, toggleActiveCursorMode]
 }

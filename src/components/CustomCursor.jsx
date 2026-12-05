@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { useEffectSettings } from '../utils/effectSettings'
+import {
+  useActiveCursorMode,
+  useEffectSettings,
+} from '../utils/effectSettings'
 
 const CHAIN_NODES = 6 // Short 6-node spine keeps physical tail length compact
 const POOL_SIZE = 15 // 5 primary evenly-spaced dots + 10 midpoint gap-fill dots
@@ -27,7 +30,9 @@ const FORM_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
 
 export default function CustomCursor() {
   const [effectSettings] = useEffectSettings()
-  const { customCursorEnabled, clickSparksEnabled } = effectSettings
+  const [activeCursorMode] = useActiveCursorMode()
+  const customCursorEnabled = activeCursorMode === 'circle'
+  const { clickSparksEnabled } = effectSettings
 
   const rootRef = useRef(null)
   const mainDotRef = useRef(null)

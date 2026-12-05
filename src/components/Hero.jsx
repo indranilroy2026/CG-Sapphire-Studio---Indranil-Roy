@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useSiteSettings } from '../data/siteSettingsStore'
+import {
+  useActiveCursorMode,
+  useEffectSettings,
+} from '../utils/effectSettings'
 
 // ============================================================================
 // BACKGROUND IMAGE ANCHOR POINT — Edit X% / Y% values below:
@@ -96,6 +100,8 @@ const ANCHOR_MR = { left: 'auto', center: 'auto', right: '0' }
 export default function Hero() {
   const sectionRef = useRef(null)
   const { home_content: homeContent } = useSiteSettings()
+  const [effectSettings] = useEffectSettings()
+  const [activeCursorMode, , toggleCursorMode] = useActiveCursorMode()
   const customHeroImageUrl = homeContent?.heroImageUrl || ''
   const customHeroLandscapeImageUrl = homeContent?.heroLandscapeImageUrl || ''
   const customHeroBgImageUrl = homeContent?.heroBgImageUrl || ''
@@ -195,11 +201,32 @@ export default function Hero() {
     }
   }
 
+  const handleHeroClick = (e) => {
+    if (!effectSettings.heroCursorToggleEnabled) return
+    if (
+      e.target instanceof Element &&
+      e.target.closest('a, button, [role="button"], input, textarea, select')
+    ) {
+      return
+    }
+    if (typeof window !== 'undefined') {
+      const fine = window.matchMedia('(pointer: fine)').matches
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (!fine || reduced) return
+    }
+    toggleCursorMode()
+  }
+
   return (
     <section
       ref={sectionRef}
       aria-label="Hero"
-      className="relative flex min-h-[100svh] w-full flex-col justify-start gap-2 overflow-hidden bg-[#E5E8EC] sm:gap-7 lg:landscape:min-h-screen lg:landscape:flex-row lg:landscape:items-center lg:landscape:gap-0"
+      onClick={handleHeroClick}
+      className={`relative flex min-h-[100svh] w-full flex-col justify-start gap-2 overflow-hidden bg-[#E5E8EC] sm:gap-7 lg:landscape:min-h-screen lg:landscape:flex-row lg:landscape:items-center lg:landscape:gap-0 ${
+        effectSettings.heroCursorToggleEnabled && activeCursorMode === 'normal'
+          ? 'cursor-pointer'
+          : ''
+      }`}
       style={{ '--px': 0, '--py': 0 }}
     >
       {/* LAYER 1: Background Artwork Plate (z-0) with subtle +-5px counter-shift */}
