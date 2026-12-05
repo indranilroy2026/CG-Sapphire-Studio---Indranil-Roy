@@ -226,6 +226,8 @@ export default function AdminProjectEditor({
   const [transientPreview, setTransientPreview] = useState({ thumb: '', video: '' })
   const [transientBlockPreviews, setTransientBlockPreviews] = useState({})
   const [thumbLoadError, setThumbLoadError] = useState(false)
+  const [thumbCacheBust, setThumbCacheBust] = useState(0)
+  const [grabbingYt, setGrabbingYt] = useState(false)
   const [videoLoadError, setVideoLoadError] = useState(false)
   const [showMediaPicker, setShowMediaPicker] = useState(false)
   const [uploadNotice, setUploadNotice] = useState('')
@@ -422,14 +424,42 @@ export default function AdminProjectEditor({
     }
   }, [form.videoUrl])
 
-  const handleAutoGrabYouTubeThumb = () => {
+  const handleAutoGrabYouTubeThumb = async () => {
     setUploadError('')
-    const thumb = getYouTubeThumbnailUrl(form.videoUrl)
-    if (thumb) {
-      setForm((prev) => ({ ...prev, thumbnailUrl: thumb }))
-      setUploadNotice('Grabbed YouTube thumbnail.')
-    } else {
-      setUploadError('Enter a valid YouTube URL first to grab its thumbnail.')
+    setUploadNotice('')
+    const videoId = extractYouTubeId((form.videoUrl || '').trim())
+    if (!videoId) {
+      setUploadError(
+        'Enter a valid YouTube URL (watch?v=, youtu.be/, /shorts/, or /embed/) in VIDEO SOURCE first.'
+      )
+      return
+    }
+
+    const bust = Date.now()
+    const maxResClean = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`
+    const hqClean = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+
+    setGrabbingYt(true)
+    try {
+      const hasMaxRes = await new Promise((resolve) => {
+        const probe = new Image()
+        probe.onload = () => resolve(probe.naturalWidth > 120)
+        probe.onerror = () => resolve(false)
+        probe.src = `${maxResClean}?t=${bust}`
+      })
+
+      const finalThumb = hasMaxRes ? maxResClean : hqClean
+      setThumbLoadError(false)
+      setTransientPreview((prev) => ({ ...prev, thumb: '' }))
+      setThumbCacheBust(bust)
+      setForm((prev) => ({ ...prev, thumbnailUrl: finalThumb }))
+      setUploadNotice(
+        hasMaxRes
+          ? 'Grabbed fresh YouTube thumbnail (maxresdefault).'
+          : 'Grabbed fresh YouTube thumbnail (hqdefault fallback).'
+      )
+    } finally {
+      setGrabbingYt(false)
     }
   }
 
@@ -903,10 +933,11 @@ export default function AdminProjectEditor({
                     <button
                       type="button"
                       onClick={handleAutoGrabYouTubeThumb}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#111114]/15 bg-[#FFF6DD] px-2.5 py-1 text-[11px] font-medium hover:bg-[#FFECB5]"
+                      disabled={grabbingYt}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#111114]/15 bg-[#FFF6DD] px-2.5 py-1 text-[11px] font-medium hover:bg-[#FFECB5] disabled:opacity-50"
                     >
                       <Sparkles className="h-3 w-3 text-[#785308]" />
-                      <span>Grab YouTube</span>
+                      <span>{grabbingYt ? 'Grabbing...' : 'Grab YouTube'}</span>
                     </button>
                     {mediaAssets.length > 0 && (
                       <button
@@ -1216,15 +1247,21 @@ export default function AdminProjectEditor({
 
                 <div className="mt-3">
                   <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-[#141418] shadow-sm">
-                    {activeThumbUrl && !thumbLoadError ? (
-                      <img
-                        key={activeThumbUrl}
-                        src={activeThumbUrl}
-                        alt={form.title}
-                        onError={() => setThumbLoadError(true)}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
+                    {activeThumbUrl && !thumbLoadError ? (() => {
+                      const previewSrc =
+                        thumbCacheBust && /^https?:\/\//i.test(activeThumbUrl)
+                          ? `${activeThumbUrl}${activeThumbUrl.includes('?') ? '&' : '?'}t=${thumbCacheBust}`
+                          : activeThumbUrl
+                      return (
+                        <img
+                          key={previewSrc}
+                          src={previewSrc}
+                          alt={form.title}
+                          onError={() => setThumbLoadError(true)}
+                          className="h-full w-full object-cover"
+                        />
+                      )
+                    })() : (
                       <div
                         className="flex h-full w-full items-center justify-center"
                         style={{
