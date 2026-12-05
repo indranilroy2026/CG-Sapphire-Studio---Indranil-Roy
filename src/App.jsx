@@ -17,6 +17,7 @@ import { electronicsConfig } from './data/electronicsWork'
 import { webDevConfig } from './data/webDevWork'
 import { usePortfolioProjects } from './data/portfolioStore'
 import { useSiteSettings } from './data/siteSettingsStore'
+import { resolveOgImageUrl, useEffectSettings } from './utils/effectSettings'
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation()
@@ -29,15 +30,15 @@ function ScrollToTop() {
   return null
 }
 
-function upsertMetaTag(name, content) {
+function upsertMetaTag(key, content, attr = 'name') {
   if (!content || typeof document === 'undefined') return
-  let tag = document.querySelector(`meta[name="${name}"]`)
+  let tag = document.querySelector(`meta[${attr}="${key}"]`)
   if (tag) {
     tag.setAttribute('content', content)
   } else {
     tag = document.createElement('meta')
-    tag.name = name
-    tag.content = content
+    tag.setAttribute(attr, key)
+    tag.setAttribute('content', content)
     document.head.appendChild(tag)
   }
 }
@@ -58,10 +59,17 @@ function upsertCanonicalLink(href) {
 function SiteHeadSync() {
   const { pathname } = useLocation()
   const settings = useSiteSettings()
+  const [effectSettings] = useEffectSettings()
 
   useEffect(() => {
     const isAdmin = pathname.startsWith('/admin')
     upsertMetaTag('robots', isAdmin ? 'noindex, nofollow' : 'index, follow')
+
+    const canonicalBase = (
+      settings.seo?.canonicalDomain ||
+      (typeof window !== 'undefined' ? window.location.origin : '') ||
+      'https://cg-sapphire-studio.vercel.app'
+    ).replace(/\/$/, '')
 
     if (!isAdmin && typeof window !== 'undefined') {
       const origin = window.location.origin || 'https://cg-sapphire-studio.vercel.app'
@@ -69,6 +77,13 @@ function SiteHeadSync() {
         pathname === '/cv' ? '/cv-documents' : pathname === '/web-dev' ? '/web-development' : pathname
       upsertCanonicalLink(`${origin}${canonicalPath}`)
     }
+
+    const resolvedOgImage = resolveOgImageUrl(effectSettings.ogImageUrl)
+    const ogImageAbsolute = resolvedOgImage.startsWith('/')
+      ? `${canonicalBase}${resolvedOgImage}`
+      : resolvedOgImage
+    upsertMetaTag('og:image', ogImageAbsolute, 'property')
+    upsertMetaTag('twitter:image', ogImageAbsolute, 'name')
 
     if (isAdmin) {
       document.title = 'Admin — CG Sapphire Studio'
@@ -90,7 +105,7 @@ function SiteHeadSync() {
 
     const descContent = override?.description || seo.metaDescription
     upsertMetaTag('description', descContent)
-  }, [pathname, settings])
+  }, [pathname, settings, effectSettings.ogImageUrl])
 
   return null
 }

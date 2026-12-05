@@ -4,10 +4,36 @@ export const EFFECT_SETTINGS_KEY = 'cgsapphire_effect_settings'
 export const EFFECT_SETTINGS_EVENT = 'cgsapphire-effect-settings-updated'
 export const ACTIVE_CURSOR_MODE_EVENT = 'cgsapphire-active-cursor-mode-updated'
 
+export const DEFAULT_OG_IMAGE_URL = 'https://cg-sapphire-studio.vercel.app/images/hero-desktop.webp'
+
 export const DEFAULT_EFFECT_SETTINGS = {
   clickSparksEnabled: true,
   heroCursorToggleEnabled: true,
   initialCursorMode: 'circle', // 'circle' | 'normal'
+  ogImageUrl: '',
+}
+
+export function normalizeOgImageUrl(raw) {
+  if (typeof raw !== 'string') return ''
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href
+    }
+  } catch {
+    // invalid URL
+  }
+  return null
+}
+
+export function resolveOgImageUrl(raw) {
+  const normalized = normalizeOgImageUrl(raw)
+  return normalized || DEFAULT_OG_IMAGE_URL
 }
 
 export function getEffectSettings() {
@@ -16,6 +42,7 @@ export function getEffectSettings() {
     const raw = window.localStorage.getItem(EFFECT_SETTINGS_KEY)
     if (!raw) return DEFAULT_EFFECT_SETTINGS
     const parsed = JSON.parse(raw)
+    const normalizedOg = normalizeOgImageUrl(parsed?.ogImageUrl)
     return {
       clickSparksEnabled:
         typeof parsed?.clickSparksEnabled === 'boolean'
@@ -29,6 +56,7 @@ export function getEffectSettings() {
         parsed?.initialCursorMode === 'normal' || parsed?.initialCursorMode === 'circle'
           ? parsed.initialCursorMode
           : DEFAULT_EFFECT_SETTINGS.initialCursorMode,
+      ogImageUrl: normalizedOg || '',
     }
   } catch {
     return DEFAULT_EFFECT_SETTINGS
@@ -59,9 +87,11 @@ export function toggleActiveCursorMode() {
 }
 
 export function saveEffectSettings(nextSettings) {
+  const normalizedOg = normalizeOgImageUrl(nextSettings?.ogImageUrl)
   const merged = {
     ...DEFAULT_EFFECT_SETTINGS,
     ...nextSettings,
+    ogImageUrl: normalizedOg || '',
   }
   if (typeof window !== 'undefined') {
     try {

@@ -53,7 +53,12 @@ import {
 } from '../data/siteSettingsStore'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { optimizeMediaForUpload } from '../lib/mediaUtils'
-import { useEffectSettings } from '../utils/effectSettings'
+import {
+  DEFAULT_OG_IMAGE_URL,
+  normalizeOgImageUrl,
+  resolveOgImageUrl,
+  useEffectSettings,
+} from '../utils/effectSettings'
 
 const SIDEBAR_GROUPS = [
   {
@@ -117,6 +122,9 @@ function AdminWorkspace({ user, onSignOut }) {
   // Stores
   const [siteSettings, setSiteSettings] = useState(() => getSiteSettings())
   const [effectSettings, updateEffectSettings] = useEffectSettings()
+  const [ogImageInput, setOgImageInput] = useState(() => effectSettings.ogImageUrl || '')
+  const [ogImageError, setOgImageError] = useState('')
+  const [ogPreviewFailed, setOgPreviewFailed] = useState(false)
   const [contactForm, setContactForm] = useState(() => getContactConfig())
   const [cvDocs, setCvDocs] = useState(() => getCvDocuments())
   const [portfolioMap, setPortfolioMap] = useState(() => getPortfolioMap())
@@ -1381,6 +1389,118 @@ function AdminWorkspace({ user, onSignOut }) {
                         )
                       })}
                     </div>
+                  </div>
+                </div>
+
+                {/* Open Graph Image */}
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono-label block text-xs tracking-[0.16em] text-[#785308] uppercase">
+                      Open Graph Image
+                    </span>
+                    <span className="font-mono-label text-[11px] text-[#52525B]">
+                      Recommended 1200 × 630
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-[#52525B]">
+                    Custom image URL or <code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">/images/...</code> path for <code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">og:image</code> and <code className="rounded bg-[#FFF6DD] px-1 py-0.5 text-[11px]">twitter:image</code>. Leave blank to use the default hero image.
+                  </p>
+
+                  <div className="mt-3 rounded-xl border border-[#111114]/12 bg-[#FFF6DD] p-4">
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        value={ogImageInput}
+                        onChange={(e) => {
+                          setOgImageInput(e.target.value)
+                          setOgImageError('')
+                          setOgPreviewFailed(false)
+                        }}
+                        placeholder={DEFAULT_OG_IMAGE_URL}
+                        className="flex-1 rounded-xl border border-[#111114]/15 bg-white px-3.5 py-2 text-xs text-[#111114] placeholder:text-[#52525B]/60 focus:border-[#785308] focus:outline-none"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const normalized = normalizeOgImageUrl(ogImageInput)
+                            if (normalized === null) {
+                              setOgImageError(
+                                'Enter a valid http(s):// URL or a /path starting with /.'
+                              )
+                              return
+                            }
+                            setOgImageError('')
+                            setOgPreviewFailed(false)
+                            setOgImageInput(normalized)
+                            updateEffectSettings({ ogImageUrl: normalized })
+                            flashStatus(
+                              normalized
+                                ? 'Open Graph image updated.'
+                                : 'Open Graph image reset to default.'
+                            )
+                          }}
+                          className="cursor-pointer rounded-full bg-[#FFE7A0] px-4 py-2 text-xs font-medium text-[#111114] transition-colors hover:bg-[#F6D983]"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOgImageInput('')
+                            setOgImageError('')
+                            setOgPreviewFailed(false)
+                            updateEffectSettings({ ogImageUrl: '' })
+                            flashStatus('Open Graph image reset to default.')
+                          }}
+                          className="cursor-pointer rounded-full border border-[#111114]/15 bg-white px-3.5 py-2 text-xs font-medium text-[#52525B] transition-colors hover:text-[#111114]"
+                        >
+                          Reset Default
+                        </button>
+                      </div>
+                    </div>
+
+                    {ogImageError && (
+                      <p className="mt-2 text-xs font-medium text-[#9E1B24]">{ogImageError}</p>
+                    )}
+
+                    {/* Live 1200x630 Preview Card */}
+                    {(() => {
+                      const draftNormalized = normalizeOgImageUrl(ogImageInput)
+                      const previewSrc =
+                        draftNormalized === null
+                          ? resolveOgImageUrl(effectSettings.ogImageUrl)
+                          : resolveOgImageUrl(draftNormalized)
+                      return (
+                        <div className="mt-4 overflow-hidden rounded-xl border border-[#111114]/15 bg-white">
+                          <div className="relative aspect-[1200/630] w-full overflow-hidden bg-[#111114]/5">
+                            {ogPreviewFailed ? (
+                              <div className="flex h-full w-full items-center justify-center px-4 text-center text-xs text-[#52525B]">
+                                Preview unavailable — check that the image URL or path is reachable.
+                              </div>
+                            ) : (
+                              <img
+                                src={previewSrc}
+                                alt="Open Graph 1200x630 preview"
+                                onError={() => setOgPreviewFailed(true)}
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                          </div>
+                          <div className="border-t border-[#111114]/10 px-4 py-2.5">
+                            <p className="font-mono-label text-[10px] tracking-[0.14em] text-[#785308] uppercase">
+                              cg-sapphire-studio.vercel.app
+                            </p>
+                            <p className="mt-0.5 text-xs font-semibold text-[#111114]">
+                              Indranil Roy — CG Sapphire Studio
+                            </p>
+                            <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
+                              Active source: {previewSrc}
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    })()}
                   </div>
                 </div>
 
