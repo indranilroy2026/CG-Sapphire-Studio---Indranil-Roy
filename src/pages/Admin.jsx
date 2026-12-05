@@ -106,6 +106,16 @@ const PREVIEW_ROUTES = [
 
 const VALID_TAB_IDS = new Set(SIDEBAR_GROUPS.flatMap((g) => g.items.map((i) => i.id)))
 
+const PUBLIC_LIBRARY_IMAGES = [
+  { label: 'Hero Portrait (Desktop)', url: '/images/hero-desktop.webp' },
+  { label: 'Hero Portrait (Mobile)', url: '/images/hero-mobile.webp' },
+  { label: 'Hero Portrait (PNG)', url: '/images/hero.png' },
+  { label: 'Hero Artwork', url: '/images/hero-artwork.png' },
+  { label: 'Hero Background (Desktop)', url: '/images/hero-bg-desktop.webp' },
+  { label: 'Hero Background (Mobile)', url: '/images/hero-bg-mobile.webp' },
+  { label: 'Hero Background (PNG)', url: '/images/hero-bg.png' },
+]
+
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB'
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -191,6 +201,7 @@ function AdminWorkspace({ user, onSignOut }) {
   const [ogDragActive, setOgDragActive] = useState(false)
   const [ogOptimizing, setOgOptimizing] = useState(false)
   const [ogOptimizeNote, setOgOptimizeNote] = useState('')
+  const [ogLibraryOpen, setOgLibraryOpen] = useState(false)
   const ogFileInputRef = useRef(null)
 
   const handleOgFileSelect = async (file) => {
@@ -1612,7 +1623,25 @@ function AdminWorkspace({ user, onSignOut }) {
                         placeholder={DEFAULT_OG_IMAGE_URL}
                         className="flex-1 rounded-xl border border-[#111114]/15 bg-white px-3.5 py-2 text-xs text-[#111114] placeholder:text-[#52525B]/60 focus:border-[#785308] focus:outline-none"
                       />
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextOpen = !ogLibraryOpen
+                            setOgLibraryOpen(nextOpen)
+                            if (
+                              nextOpen &&
+                              isSupabaseConfigured &&
+                              mediaAssets.length === 0 &&
+                              !loadingMedia
+                            ) {
+                              loadMediaFolder('')
+                            }
+                          }}
+                          className="cursor-pointer rounded-full border border-[#785308]/30 bg-white px-3.5 py-2 text-xs font-medium text-[#785308] transition-colors hover:bg-[#FFFBF0]"
+                        >
+                          {ogLibraryOpen ? 'Close Library' : 'Choose from Library'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -1653,6 +1682,90 @@ function AdminWorkspace({ user, onSignOut }) {
                         </button>
                       </div>
                     </div>
+
+                    {ogLibraryOpen && (() => {
+                      const seen = new Set()
+                      const libraryItems = []
+                      const pushItem = (label, url) => {
+                        const clean = typeof url === 'string' ? url.trim() : ''
+                        if (!clean || seen.has(clean)) return
+                        seen.add(clean)
+                        libraryItems.push({ label, url: clean })
+                      }
+
+                      PUBLIC_LIBRARY_IMAGES.forEach((item) => pushItem(item.label, item.url))
+                      pushItem('Custom Hero Portrait', siteSettings.heroImageUrl)
+                      pushItem('Custom Hero Landscape', siteSettings.heroLandscapeImageUrl)
+                      pushItem('Custom Hero Background', siteSettings.heroBgImageUrl)
+                      pushItem('Custom Hero BG (Desktop)', siteSettings.heroBgDesktopImageUrl)
+                      pushItem('Custom Hero BG (Mobile)', siteSettings.heroBgMobileImageUrl)
+                      mediaAssets
+                        .filter((asset) =>
+                          /\.(png|jpe?g|webp|gif|avif)$/i.test(asset.name || asset.url || '')
+                        )
+                        .forEach((asset) => pushItem(asset.name || 'Media Asset', asset.url))
+
+                      return (
+                        <div className="rounded-xl border border-[#111114]/15 bg-white p-3.5">
+                          <div className="mb-3 flex items-center justify-between gap-2">
+                            <span className="font-mono-label text-[11px] tracking-[0.12em] text-[#785308] uppercase">
+                              Image Library ({libraryItems.length})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setOgLibraryOpen(false)}
+                              className="cursor-pointer rounded-full border border-[#111114]/15 px-2.5 py-1 text-[11px] font-medium text-[#52525B] hover:text-[#111114]"
+                            >
+                              Close
+                            </button>
+                          </div>
+                          {loadingMedia && (
+                            <p className="mb-2 text-[11px] text-[#52525B]">
+                              Loading uploaded Media Library assets...
+                            </p>
+                          )}
+                          <div className="grid max-h-72 grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3">
+                            {libraryItems.map((item) => {
+                              const isSelected = ogImageInput.trim() === item.url
+                              return (
+                                <button
+                                  key={item.url}
+                                  type="button"
+                                  onClick={() => {
+                                    setOgImageInput(item.url)
+                                    setOgImageError('')
+                                    setOgPreviewFailed(false)
+                                    setOgOptimizeNote('')
+                                    updateEffectSettings({ ogImageUrl: item.url })
+                                    setOgLibraryOpen(false)
+                                    flashStatus(`Open Graph image set to "${item.label}".`)
+                                  }}
+                                  className={`group cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
+                                    isSelected
+                                      ? 'border-[#785308] ring-2 ring-[#FFE7A0]'
+                                      : 'border-[#111114]/12 hover:border-[#785308]/60'
+                                  }`}
+                                >
+                                  <div className="aspect-[1200/630] w-full overflow-hidden bg-[#111114]/5">
+                                    <img
+                                      src={item.url}
+                                      alt={item.label}
+                                      loading="lazy"
+                                      className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                                    />
+                                  </div>
+                                  <div className="bg-[#FFFDF7] px-2 py-1.5">
+                                    <p className="truncate text-[11px] font-medium text-[#111114]">
+                                      {item.label}
+                                    </p>
+                                  </div>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )
+                    })()}
 
                     {ogImageError && (
                       <p className="text-xs font-medium text-[#9E1B24]">{ogImageError}</p>
