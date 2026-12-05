@@ -101,7 +101,7 @@ export default function Hero() {
   const sectionRef = useRef(null)
   const { home_content: homeContent } = useSiteSettings()
   const [effectSettings] = useEffectSettings()
-  const [activeCursorMode, , toggleCursorMode] = useActiveCursorMode()
+  const [, , toggleCursorMode] = useActiveCursorMode()
   const customHeroImageUrl = homeContent?.heroImageUrl || ''
   const customHeroLandscapeImageUrl = homeContent?.heroLandscapeImageUrl || ''
   const customHeroBgImageUrl = homeContent?.heroBgImageUrl || ''
@@ -201,14 +201,8 @@ export default function Hero() {
     }
   }
 
-  const handleHeroClick = (e) => {
+  const handlePortraitClick = () => {
     if (!effectSettings.heroCursorToggleEnabled) return
-    if (
-      e.target instanceof Element &&
-      e.target.closest('a, button, [role="button"], input, textarea, select')
-    ) {
-      return
-    }
     if (typeof window !== 'undefined') {
       const fine = window.matchMedia('(pointer: fine)').matches
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -221,12 +215,7 @@ export default function Hero() {
     <section
       ref={sectionRef}
       aria-label="Hero"
-      onClick={handleHeroClick}
-      className={`relative flex min-h-[100svh] w-full flex-col justify-start gap-2 overflow-hidden bg-[#E5E8EC] sm:gap-7 lg:landscape:min-h-screen lg:landscape:flex-row lg:landscape:items-center lg:landscape:gap-0 ${
-        effectSettings.heroCursorToggleEnabled && activeCursorMode === 'normal'
-          ? 'cursor-pointer'
-          : ''
-      }`}
+      className="relative flex min-h-[100svh] w-full flex-col justify-start gap-2 overflow-hidden bg-[#E5E8EC] sm:gap-7 lg:landscape:min-h-screen lg:landscape:flex-row lg:landscape:items-center lg:landscape:gap-0"
       style={{ '--px': 0, '--py': 0 }}
     >
       {/* LAYER 1: Background Artwork Plate (z-0) with subtle +-5px counter-shift */}
@@ -425,7 +414,12 @@ export default function Hero() {
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
-            className="hero-portrait-mask hero-portrait-responsive hidden drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 md:landscape:block"
+            onClick={handlePortraitClick}
+            className={`hero-portrait-mask hero-portrait-responsive hidden drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 md:landscape:block ${
+              effectSettings.heroCursorToggleEnabled
+                ? 'pointer-events-auto cursor-pointer'
+                : 'pointer-events-none'
+            }`}
             style={{
               translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
               willChange: 'transform, translate',
@@ -456,9 +450,12 @@ export default function Hero() {
             alt="Indranil Roy"
             fetchPriority="high"
             decoding="sync"
+            onClick={handlePortraitClick}
             className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
-              customHeroLandscapeImageUrl ? 'md:landscape:hidden' : ''
-            }`}
+              effectSettings.heroCursorToggleEnabled
+                ? 'pointer-events-auto cursor-pointer'
+                : 'pointer-events-none'
+            } ${customHeroLandscapeImageUrl ? 'md:landscape:hidden' : ''}`}
             style={{
               translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
               willChange: 'transform, translate',
@@ -503,7 +500,12 @@ export default function Hero() {
               alt="Indranil Roy"
               fetchPriority="high"
               decoding="sync"
-              className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]!"
+              onClick={handlePortraitClick}
+              className={`hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]! ${
+                effectSettings.heroCursorToggleEnabled
+                  ? 'pointer-events-auto cursor-pointer'
+                  : 'pointer-events-none'
+              }`}
               style={{
                 translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
                 willChange: 'transform, translate',
