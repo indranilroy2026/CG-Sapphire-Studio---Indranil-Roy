@@ -33,7 +33,8 @@ export default function CustomCursor() {
   const { pathname } = useLocation()
   const [effectSettings] = useEffectSettings()
   const [activeCursorMode] = useActiveCursorMode()
-  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
+  const normalizedPath = pathname.toLowerCase()
+  const isAdminRoute = normalizedPath === '/admin' || normalizedPath.startsWith('/admin/')
   const customCursorEnabled = !isAdminRoute && activeCursorMode === 'circle'
   const clickSparksEnabled = !isAdminRoute && effectSettings.clickSparksEnabled
 
