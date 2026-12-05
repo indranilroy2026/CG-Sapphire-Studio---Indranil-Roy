@@ -194,6 +194,143 @@ export default function Hero() {
     }
   }, [])
 
+  // Smooth downward-only auto-scroll from Hero to the next section
+  useEffect(() => {
+    const el = sectionRef.current
+    if (!el || typeof window === 'undefined') return
+
+    const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let scrollRafId = 0
+    let isAutoScrolling = false
+    let cooldownUntil = 0
+    let touchStartY = null
+
+    const cancelAutoScroll = () => {
+      if (scrollRafId) {
+        window.cancelAnimationFrame(scrollRafId)
+        scrollRafId = 0
+      }
+      isAutoScrolling = false
+    }
+
+    const isInsideHero = () => {
+      const rect = el.getBoundingClientRect()
+      return (
+        rect.top <= 4 &&
+        rect.bottom > window.innerHeight * 0.45 &&
+        window.scrollY < Math.max(80, rect.height * 0.4)
+      )
+    }
+
+    const triggerScrollToNext = () => {
+      if (reducedMq.matches || isAutoScrolling || Date.now() < cooldownUntil) return
+      const nextSection = document.getElementById('about') || el.nextElementSibling
+      if (!nextSection) return
+
+      const headerEl = document.querySelector('header')
+      const navHeight = headerEl ? headerEl.getBoundingClientRect().height : 64
+      const startY = window.scrollY
+      const targetY = Math.max(
+        0,
+        startY + nextSection.getBoundingClientRect().top - navHeight
+      )
+      if (targetY <= startY + 8) return
+
+      isAutoScrolling = true
+      cooldownUntil = Date.now() + 700
+      const duration = 620
+      const startTime = performance.now()
+
+      const step = (now) => {
+        if (!isAutoScrolling) return
+        const elapsed = now - startTime
+        const t = Math.min(1, elapsed / duration)
+        const eased = 1 - Math.pow(1 - t, 3)
+        window.scrollTo(0, startY + (targetY - startY) * eased)
+
+        if (t < 1) {
+          scrollRafId = window.requestAnimationFrame(step)
+        } else {
+          scrollRafId = 0
+          isAutoScrolling = false
+        }
+      }
+
+      scrollRafId = window.requestAnimationFrame(step)
+    }
+
+    const handleWheel = (e) => {
+      if (reducedMq.matches) return
+      if (e.deltaY < 0) {
+        if (isAutoScrolling) cancelAutoScroll()
+        return
+      }
+      if (isAutoScrolling) {
+        e.preventDefault()
+        return
+      }
+      if (e.deltaY > 12 && Date.now() >= cooldownUntil && isInsideHero()) {
+        e.preventDefault()
+        triggerScrollToNext()
+      }
+    }
+
+    const handleTouchStart = (e) => {
+      if (reducedMq.matches || e.touches.length !== 1) {
+        touchStartY = null
+        return
+      }
+      touchStartY = isInsideHero() ? e.touches[0].clientY : null
+    }
+
+    const handleTouchMove = (e) => {
+      if (reducedMq.matches || touchStartY === null || e.touches.length !== 1) return
+      const deltaY = touchStartY - e.touches[0].clientY
+      if (deltaY < -10) {
+        if (isAutoScrolling) cancelAutoScroll()
+        touchStartY = null
+        return
+      }
+      if (isAutoScrolling) {
+        e.preventDefault()
+        return
+      }
+      if (deltaY > 28 && Date.now() >= cooldownUntil && isInsideHero()) {
+        e.preventDefault()
+        touchStartY = null
+        triggerScrollToNext()
+      }
+    }
+
+    const handleTouchEnd = () => {
+      touchStartY = null
+    }
+
+    const handleKeyDown = (e) => {
+      if (
+        isAutoScrolling &&
+        (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home')
+      ) {
+        cancelAutoScroll()
+      }
+    }
+
+    window.addEventListener('wheel', handleWheel, { passive: false })
+    window.addEventListener('touchstart', handleTouchStart, { passive: true })
+    window.addEventListener('touchmove', handleTouchMove, { passive: false })
+    window.addEventListener('touchend', handleTouchEnd, { passive: true })
+    window.addEventListener('keydown', handleKeyDown, { passive: true })
+
+    return () => {
+      cancelAutoScroll()
+      window.removeEventListener('wheel', handleWheel)
+      window.removeEventListener('touchstart', handleTouchStart)
+      window.removeEventListener('touchmove', handleTouchMove)
+      window.removeEventListener('touchend', handleTouchEnd)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [])
+
   const handleExploreClick = () => {
     const workEl = document.getElementById('selected-work')
     if (workEl) {
