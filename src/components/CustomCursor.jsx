@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   useActiveCursorMode,
   useEffectSettings,
@@ -29,9 +30,11 @@ const INTERACTIVE_SELECTOR = 'a, button, [role="button"], summary'
 const FORM_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
 
 export default function CustomCursor() {
+  const { pathname } = useLocation()
   const [effectSettings] = useEffectSettings()
   const [activeCursorMode] = useActiveCursorMode()
-  const customCursorEnabled = activeCursorMode === 'circle'
+  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
+  const customCursorEnabled = !isAdminRoute && activeCursorMode === 'circle'
   const { clickSparksEnabled } = effectSettings
 
   const rootRef = useRef(null)
