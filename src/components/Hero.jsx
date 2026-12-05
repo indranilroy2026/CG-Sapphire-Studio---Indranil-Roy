@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useSiteSettings } from '../data/siteSettingsStore'
 
@@ -93,10 +94,99 @@ const ANCHOR_ML = { left: '0', center: 'auto', right: 'auto' }
 const ANCHOR_MR = { left: 'auto', center: 'auto', right: '0' }
 
 export default function Hero() {
+  const sectionRef = useRef(null)
   const { home_content: homeContent } = useSiteSettings()
   const customHeroImageUrl = homeContent?.heroImageUrl || ''
   const customHeroLandscapeImageUrl = homeContent?.heroLandscapeImageUrl || ''
   const customHeroBgImageUrl = homeContent?.heroBgImageUrl || ''
+
+  useEffect(() => {
+    const el = sectionRef.current
+    if (!el || typeof window === 'undefined') return
+
+    const coarseMq = window.matchMedia('(pointer: coarse)')
+    const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (coarseMq.matches || reducedMq.matches) {
+      el.style.setProperty('--px', '0')
+      el.style.setProperty('--py', '0')
+      return
+    }
+
+    let targetX = 0
+    let targetY = 0
+    let curX = 0
+    let curY = 0
+    let rafId = 0
+
+    const tick = () => {
+      const dx = targetX - curX
+      const dy = targetY - curY
+      curX += dx * 0.08
+      curY += dy * 0.08
+
+      if (Math.abs(targetX - curX) < 0.0005 && Math.abs(targetY - curY) < 0.0005) {
+        curX = targetX
+        curY = targetY
+        el.style.setProperty('--px', curX.toFixed(4))
+        el.style.setProperty('--py', curY.toFixed(4))
+        rafId = 0
+        return
+      }
+
+      el.style.setProperty('--px', curX.toFixed(4))
+      el.style.setProperty('--py', curY.toFixed(4))
+      rafId = window.requestAnimationFrame(tick)
+    }
+
+    const schedule = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(tick)
+      }
+    }
+
+    const handlePointerMove = (e) => {
+      if (e.pointerType === 'touch' || reducedMq.matches) return
+      const rect = el.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1
+      targetX = Math.max(-1, Math.min(1, nx))
+      targetY = Math.max(-1, Math.min(1, ny))
+      schedule()
+    }
+
+    const handleMouseLeave = () => {
+      targetX = 0
+      targetY = 0
+      schedule()
+    }
+
+    const handleMotionChange = () => {
+      if (reducedMq.matches) {
+        targetX = 0
+        targetY = 0
+        curX = 0
+        curY = 0
+        if (rafId) {
+          window.cancelAnimationFrame(rafId)
+          rafId = 0
+        }
+        el.style.setProperty('--px', '0')
+        el.style.setProperty('--py', '0')
+      }
+    }
+
+    el.addEventListener('pointermove', handlePointerMove, { passive: true })
+    el.addEventListener('mouseleave', handleMouseLeave)
+    reducedMq.addEventListener?.('change', handleMotionChange)
+
+    return () => {
+      el.removeEventListener('pointermove', handlePointerMove)
+      el.removeEventListener('mouseleave', handleMouseLeave)
+      reducedMq.removeEventListener?.('change', handleMotionChange)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
+  }, [])
 
   const handleExploreClick = () => {
     const workEl = document.getElementById('selected-work')
@@ -107,10 +197,21 @@ export default function Hero() {
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Hero"
       className="relative flex min-h-[100svh] w-full flex-col justify-start gap-2 overflow-hidden bg-[#E5E8EC] sm:gap-7 lg:landscape:min-h-screen lg:landscape:flex-row lg:landscape:items-center lg:landscape:gap-0"
+      style={{ '--px': 0, '--py': 0 }}
     >
-      {/* LAYER 1: Static Background Artwork Plate (z-0) */}
+      {/* LAYER 1: Background Artwork Plate (z-0) with subtle +-5px counter-shift */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 select-none"
+        style={{
+          transform:
+            'translate3d(calc(var(--px, 0) * -5px), calc(var(--py, 0) * -4px), 0) scale(1.015)',
+          willChange: 'transform',
+        }}
+      >
       {customHeroBgImageUrl ? (
         <img
           src={customHeroBgImageUrl}
@@ -158,6 +259,7 @@ export default function Hero() {
           />
         </picture>
       )}
+      </div>
 
       {/* Top misty-silver legibility gradient for stacked/portrait views */}
       <div
@@ -298,6 +400,8 @@ export default function Hero() {
             decoding="sync"
             className="hero-portrait-mask hero-portrait-responsive hidden drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 md:landscape:block"
             style={{
+              translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
+              willChange: 'transform, translate',
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
               '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
               '--portrait-max-h-mobile': HERO_PORTRAIT.mobile.maxHeight,
@@ -329,6 +433,8 @@ export default function Hero() {
               customHeroLandscapeImageUrl ? 'md:landscape:hidden' : ''
             }`}
             style={{
+              translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
+              willChange: 'transform, translate',
               '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
               '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
               '--portrait-max-h-mobile': HERO_PORTRAIT.mobile.maxHeight,
@@ -372,6 +478,8 @@ export default function Hero() {
               decoding="sync"
               className="hero-portrait-mask hero-portrait-responsive drop-shadow-[0_18px_28px_rgba(17,17,20,0.18)] md:z-20 portrait:h-auto! portrait:max-h-[68svh]! portrait:w-[110%]! portrait:max-w-none! portrait:shrink-0! md:portrait:max-h-[70svh]! lg:portrait:max-h-[74svh]!"
               style={{
+                translate: 'calc(var(--px, 0) * 10px) calc(var(--py, 0) * 7px)',
+                willChange: 'transform, translate',
                 '--portrait-w-mobile': HERO_PORTRAIT.mobile.width,
                 '--portrait-max-w-mobile': HERO_PORTRAIT.mobile.maxWidth,
                 '--portrait-max-h-mobile': HERO_PORTRAIT.mobile.maxHeight,
