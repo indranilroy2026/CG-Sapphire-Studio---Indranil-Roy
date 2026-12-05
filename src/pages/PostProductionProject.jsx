@@ -250,7 +250,7 @@ export default function PostProductionProject() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, ease: EASE_OUT }}
-          className="relative aspect-video w-full overflow-hidden rounded-lg border border-[#111114]/12 bg-[#141418]"
+          className="relative mx-auto aspect-video max-h-[72svh] w-full max-w-[calc((100svh-11.5rem)*16/9)] overflow-hidden rounded-lg border border-[#111114]/12 bg-[#141418] lg:max-h-[calc(100svh-11.5rem)]"
         >
           {(() => {
             const rawVideoUrl =
