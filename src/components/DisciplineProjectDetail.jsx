@@ -80,15 +80,30 @@ function ProjectBlock({ block }) {
           </h3>
         )}
         <div className="relative aspect-video w-full overflow-hidden border border-[#111114]/12 bg-[#141418]">
-          {block.mediaUrl ? (
-            <video
-              src={block.mediaUrl}
-              controls
-              playsInline
-              preload="metadata"
-              className="h-full w-full object-cover"
-            />
-          ) : (
+          {block.mediaUrl ? (() => {
+            const embed = getVideoEmbedInfo(block.mediaUrl)
+            if (embed.kind === 'iframe') {
+              return (
+                <iframe
+                  key={embed.src}
+                  src={embed.src}
+                  title={block.title || block.caption || 'Project clip'}
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  allowFullScreen
+                  className="h-full w-full border-0"
+                />
+              )
+            }
+            return (
+              <video
+                src={block.mediaUrl}
+                controls
+                playsInline
+                preload="metadata"
+                className="h-full w-full object-cover"
+              />
+            )
+          })() : (
             <div
               className="flex h-full w-full flex-col items-center justify-center gap-3 text-[#F5F2EB]/60"
               style={{

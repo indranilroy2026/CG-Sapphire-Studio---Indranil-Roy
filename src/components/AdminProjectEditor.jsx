@@ -1202,16 +1202,32 @@ export default function AdminProjectEditor({
                                   alt={blk.title || ''}
                                   className="h-full w-full object-cover"
                                 />
-                              ) : (
-                                <video
-                                  key={transientBlockPreviews[blk.id] || blk.mediaUrl}
-                                  src={transientBlockPreviews[blk.id] || blk.mediaUrl}
-                                  controls
-                                  preload="metadata"
-                                  playsInline
-                                  className="h-full w-full object-contain"
-                                />
-                              )}
+                              ) : (() => {
+                                const clipSrc = transientBlockPreviews[blk.id] || blk.mediaUrl
+                                const ytId = extractYouTubeId(clipSrc)
+                                if (ytId) {
+                                  return (
+                                    <iframe
+                                      key={ytId}
+                                      src={`https://www.youtube.com/embed/${ytId}?rel=0`}
+                                      title={blk.title || 'Clip preview'}
+                                      allow="autoplay; encrypted-media; picture-in-picture"
+                                      allowFullScreen
+                                      className="h-full w-full border-0"
+                                    />
+                                  )
+                                }
+                                return (
+                                  <video
+                                    key={clipSrc}
+                                    src={clipSrc}
+                                    controls
+                                    preload="metadata"
+                                    playsInline
+                                    className="h-full w-full object-contain"
+                                  />
+                                )
+                              })()}
                             </div>
                           )}
                           <input
