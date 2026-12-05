@@ -9,11 +9,11 @@ const NAV_LINKS = [
   { label: 'Production', to: '/production' },
   { label: 'Electronics', to: '/electronics', settingKey: 'showElectronics' },
   { label: 'Web Dev', to: '/web-development', settingKey: 'showWebDev' },
+  { label: 'CV', to: '/cv-documents', settingKey: 'showCvStrip' },
   { label: 'Contact', to: '/contact' },
 ]
 
 export default function Navbar() {
-  const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
   const { home_content: homeContent } = useSiteSettings()
@@ -22,22 +22,13 @@ export default function Navbar() {
   )
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 16)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-
-  useEffect(() => {
     setMobileOpen(false)
   }, [location.pathname])
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
-        scrolled || mobileOpen
-          ? 'bg-[#EDEFF2]/85 backdrop-blur-md'
-          : 'bg-transparent'
+      className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-200 ${
+        mobileOpen ? 'bg-[#EDEFF2]/95' : 'bg-transparent'
       }`}
     >
       <div className="w-full px-6 lg:px-10 xl:px-12">
