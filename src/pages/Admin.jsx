@@ -53,6 +53,7 @@ import {
 } from '../data/siteSettingsStore'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
 import { optimizeMediaForUpload } from '../lib/mediaUtils'
+import { useEffectSettings } from '../utils/effectSettings'
 
 const SIDEBAR_GROUPS = [
   {
@@ -115,6 +116,7 @@ function AdminWorkspace({ user, onSignOut }) {
 
   // Stores
   const [siteSettings, setSiteSettings] = useState(() => getSiteSettings())
+  const [effectSettings, updateEffectSettings] = useEffectSettings()
   const [contactForm, setContactForm] = useState(() => getContactConfig())
   const [cvDocs, setCvDocs] = useState(() => getCvDocuments())
   const [portfolioMap, setPortfolioMap] = useState(() => getPortfolioMap())
@@ -1300,6 +1302,50 @@ function AdminWorkspace({ user, onSignOut }) {
                         />
                       </label>
                     ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="font-mono-label block text-xs tracking-[0.16em] text-[#785308] uppercase">
+                    Interactive Effects
+                  </span>
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {[
+                      {
+                        key: 'customCursorEnabled',
+                        label: 'Custom Cursor & Trail',
+                      },
+                      {
+                        key: 'clickSparksEnabled',
+                        label: 'Click Sparks & Embers',
+                      },
+                    ].map((item) => {
+                      const isOn = effectSettings[item.key] !== false
+                      return (
+                        <label
+                          key={item.key}
+                          className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#111114]/12 bg-[#FFF6DD] px-4 py-3 text-xs font-medium"
+                        >
+                          <span>{item.label}</span>
+                          <span className="flex items-center gap-2">
+                            <span className="font-mono-label text-[11px] text-[#785308] uppercase">
+                              {isOn ? 'On' : 'Off'}
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={isOn}
+                              onChange={(e) => {
+                                updateEffectSettings({ [item.key]: e.target.checked })
+                                flashStatus(
+                                  `${item.label} turned ${e.target.checked ? 'On' : 'Off'}.`
+                                )
+                              }}
+                              className="h-4 w-4 accent-[#785308]"
+                            />
+                          </span>
+                        </label>
+                      )
+                    })}
                   </div>
                 </div>
 

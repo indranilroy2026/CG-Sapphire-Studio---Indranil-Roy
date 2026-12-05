@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useEffectSettings } from '../utils/effectSettings'
 
 const CHAIN_NODES = 6 // Short 6-node spine keeps physical tail length compact
 const POOL_SIZE = 15 // 5 primary evenly-spaced dots + 10 midpoint gap-fill dots
@@ -25,6 +26,9 @@ const INTERACTIVE_SELECTOR = 'a, button, [role="button"], summary'
 const FORM_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
 
 export default function CustomCursor() {
+  const [effectSettings] = useEffectSettings()
+  const { customCursorEnabled, clickSparksEnabled } = effectSettings
+
   const rootRef = useRef(null)
   const mainDotRef = useRef(null)
   const trailRefs = useRef([])
@@ -33,38 +37,56 @@ export default function CustomCursor() {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
+    if (!customCursorEnabled && !clickSparksEnabled) {
+      document.documentElement.classList.remove('has-custom-cursor')
+      if (rootRef.current) rootRef.current.style.opacity = '0'
+      return
+    }
+
     const fineMq = window.matchMedia('(pointer: fine)')
     const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (!fineMq.matches || reducedMq.matches) return
+    if (!fineMq.matches || reducedMq.matches) {
+      document.documentElement.classList.remove('has-custom-cursor')
+      return
+    }
 
-    const styleEl = document.createElement('style')
-    styleEl.setAttribute('data-custom-cursor', 'true')
-    styleEl.textContent = `
-      html.has-custom-cursor,
-      html.has-custom-cursor body,
-      html.has-custom-cursor a,
-      html.has-custom-cursor button,
-      html.has-custom-cursor [role="button"],
-      html.has-custom-cursor label {
-        cursor: none !important;
+    let styleEl = null
+    if (customCursorEnabled) {
+      styleEl = document.createElement('style')
+      styleEl.setAttribute('data-custom-cursor', 'true')
+      styleEl.textContent = `
+        html.has-custom-cursor,
+        html.has-custom-cursor body,
+        html.has-custom-cursor a,
+        html.has-custom-cursor button,
+        html.has-custom-cursor [role="button"],
+        html.has-custom-cursor label {
+          cursor: none !important;
+        }
+        html.has-custom-cursor input,
+        html.has-custom-cursor textarea,
+        html.has-custom-cursor select,
+        html.has-custom-cursor [contenteditable="true"] {
+          cursor: auto !important;
+        }
+        html.has-custom-cursor input[type="text"],
+        html.has-custom-cursor input[type="email"],
+        html.has-custom-cursor input[type="password"],
+        html.has-custom-cursor input[type="search"],
+        html.has-custom-cursor input[type="url"],
+        html.has-custom-cursor textarea {
+          cursor: text !important;
+        }
+      `
+      document.head.appendChild(styleEl)
+      document.documentElement.classList.add('has-custom-cursor')
+    } else {
+      document.documentElement.classList.remove('has-custom-cursor')
+      if (mainDotRef.current) mainDotRef.current.style.opacity = '0'
+      for (let i = 0; i < POOL_SIZE; i += 1) {
+        if (trailRefs.current[i]) trailRefs.current[i].style.opacity = '0'
       }
-      html.has-custom-cursor input,
-      html.has-custom-cursor textarea,
-      html.has-custom-cursor select,
-      html.has-custom-cursor [contenteditable="true"] {
-        cursor: auto !important;
-      }
-      html.has-custom-cursor input[type="text"],
-      html.has-custom-cursor input[type="email"],
-      html.has-custom-cursor input[type="password"],
-      html.has-custom-cursor input[type="search"],
-      html.has-custom-cursor input[type="url"],
-      html.has-custom-cursor textarea {
-        cursor: text !important;
-      }
-    `
-    document.head.appendChild(styleEl)
-    document.documentElement.classList.add('has-custom-cursor')
+    }
 
     let targetX = -100
     let targetY = -100
@@ -93,129 +115,139 @@ export default function CustomCursor() {
     const syncVisibility = () => {
       const root = rootRef.current
       if (!root) return
-      root.style.opacity = visible && !overForm ? '1' : '0'
+      const anyActiveSpark = clickSparksEnabled && sparks.some((s) => s.active)
+      const showRoot = (customCursorEnabled && visible && !overForm) || anyActiveSpark
+      root.style.opacity = showRoot ? '1' : '0'
+      if (mainDotRef.current) {
+        mainDotRef.current.style.opacity =
+          customCursorEnabled && visible && !overForm ? '1' : '0'
+      }
     }
 
     const tick = (now) => {
-      const rawSpeed = Math.hypot(targetX - prevX, targetY - prevY)
-      prevX = targetX
-      prevY = targetY
+      let moving = false
 
-      smoothSpeed += (rawSpeed - smoothSpeed) * 0.14
-      if (smoothSpeed < 0.05 && rawSpeed === 0) {
-        smoothSpeed = 0
-      }
+      if (customCursorEnabled) {
+        const rawSpeed = Math.hypot(targetX - prevX, targetY - prevY)
+        prevX = targetX
+        prevY = targetY
 
-      // Head dot follows pointer tightly for zero-lag feel
-      points[0].x += (targetX - points[0].x) * 0.65
-      points[0].y += (targetY - points[0].y) * 0.65
+        smoothSpeed += (rawSpeed - smoothSpeed) * 0.14
+        if (smoothSpeed < 0.05 && rawSpeed === 0) {
+          smoothSpeed = 0
+        }
 
-      let moving =
-        smoothSpeed > 0.05 ||
-        Math.abs(targetX - points[0].x) >= 0.08 ||
-        Math.abs(targetY - points[0].y) >= 0.08
+        // Head dot follows pointer tightly for zero-lag feel
+        points[0].x += (targetX - points[0].x) * 0.65
+        points[0].y += (targetY - points[0].y) * 0.65
 
-      if (
-        Math.abs(targetX - points[0].x) < 0.08 &&
-        Math.abs(targetY - points[0].y) < 0.08
-      ) {
-        points[0].x = targetX
-        points[0].y = targetY
-      }
-
-      const speedNorm = Math.min(1, smoothSpeed / 55)
-      const velocityScale = 1.0 + speedNorm * 2.0
-      const hoverMinScale = isHoveringInteractive ? 1.5 : 1.0
-      const targetScale = Math.max(hoverMinScale, velocityScale)
-      currentScale += (targetScale - currentScale) * 0.16
-
-      if (Math.abs(targetScale - currentScale) >= 0.005) {
-        moving = true
-      } else {
-        currentScale = targetScale
-      }
-
-      // Short 6-node spine with snappy 0.44 lerp keeps physical tail length compact
-      for (let i = 1; i < CHAIN_NODES; i += 1) {
-        const prev = points[i - 1]
-        const curr = points[i]
-        curr.x += (prev.x - curr.x) * 0.44
-        curr.y += (prev.y - curr.y) * 0.44
-
-        if (Math.abs(prev.x - curr.x) >= 0.08 || Math.abs(prev.y - curr.y) >= 0.08) {
+        if (
+          smoothSpeed > 0.05 ||
+          Math.abs(targetX - points[0].x) >= 0.08 ||
+          Math.abs(targetY - points[0].y) >= 0.08
+        ) {
           moving = true
         } else {
-          curr.x = prev.x
-          curr.y = prev.y
+          points[0].x = targetX
+          points[0].y = targetY
+        }
+
+        const speedNorm = Math.min(1, smoothSpeed / 55)
+        const velocityScale = 1.0 + speedNorm * 2.0
+        const hoverMinScale = isHoveringInteractive ? 1.5 : 1.0
+        const targetScale = Math.max(hoverMinScale, velocityScale)
+        currentScale += (targetScale - currentScale) * 0.16
+
+        if (Math.abs(targetScale - currentScale) >= 0.005) {
+          moving = true
+        } else {
+          currentScale = targetScale
+        }
+
+        // Short 6-node spine with snappy 0.44 lerp keeps physical tail length compact
+        for (let i = 1; i < CHAIN_NODES; i += 1) {
+          const prev = points[i - 1]
+          const curr = points[i]
+          curr.x += (prev.x - curr.x) * 0.44
+          curr.y += (prev.y - curr.y) * 0.44
+
+          if (Math.abs(prev.x - curr.x) >= 0.08 || Math.abs(prev.y - curr.y) >= 0.08) {
+            moving = true
+          } else {
+            curr.x = prev.x
+            curr.y = prev.y
+          }
+        }
+
+        const mainEl = mainDotRef.current
+        if (mainEl) {
+          mainEl.style.transform = `translate3d(${points[0].x.toFixed(2)}px, ${points[0].y.toFixed(2)}px, 0) translate(-50%, -50%) scale(${currentScale.toFixed(3)})`
+          mainEl.style.backgroundColor = isHoveringInteractive ? '#9E1B24' : '#111114'
+          mainEl.style.boxShadow = isHoveringInteractive
+            ? '0 0 0 2px rgba(158, 27, 36, 0.32)'
+            : 'none'
+          mainEl.style.opacity = visible && !overForm ? '1' : '0'
+        }
+
+        const midpointWeight = Math.max(0, Math.min(1, (speedNorm - 0.1) / 0.42))
+
+        for (let i = 0; i < POOL_SIZE; i += 1) {
+          const el = trailRefs.current[i]
+          if (!el) continue
+
+          const t = (i + 1) / POOL_SIZE
+          const scaledT = t * (CHAIN_NODES - 1)
+          const segIdx = Math.min(CHAIN_NODES - 2, Math.floor(scaledT))
+          const frac = scaledT - segIdx
+
+          const px = points[segIdx].x + (points[segIdx + 1].x - points[segIdx].x) * frac
+          const py = points[segIdx].y + (points[segIdx + 1].y - points[segIdx].y) * frac
+
+          const tucked =
+            Math.abs(px - points[0].x) < 0.5 && Math.abs(py - points[0].y) < 0.5
+          const isPrimary = (i + 1) % 3 === 0
+          const activationWeight = isPrimary ? 1 : midpointWeight
+          const trailScale = Math.max(0.15, currentScale * Math.pow(0.28, t))
+          const baseOpacity = 0.34 * (1 - t * 0.82)
+          const finalOpacity = tucked
+            ? 0
+            : baseOpacity * activationWeight * (0.4 + 0.6 * speedNorm)
+
+          el.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0) translate(-50%, -50%) scale(${trailScale.toFixed(3)})`
+          el.style.opacity = finalOpacity.toFixed(3)
         }
       }
 
-      const mainEl = mainDotRef.current
-      if (mainEl) {
-        mainEl.style.transform = `translate3d(${points[0].x.toFixed(2)}px, ${points[0].y.toFixed(2)}px, 0) translate(-50%, -50%) scale(${currentScale.toFixed(3)})`
-        mainEl.style.backgroundColor = isHoveringInteractive ? '#9E1B24' : '#111114'
-        mainEl.style.boxShadow = isHoveringInteractive
-          ? '0 0 0 2px rgba(158, 27, 36, 0.32)'
-          : 'none'
-      }
+      if (clickSparksEnabled) {
+        const ts = now || performance.now()
+        for (let i = 0; i < SPARK_POOL_SIZE; i += 1) {
+          const s = sparks[i]
+          const el = sparkRefs.current[i]
+          if (!s.active || !el) continue
 
-      // Fade in intermediate midpoint dots only as speed rises, filling gaps without lengthening tail
-      const midpointWeight = Math.max(0, Math.min(1, (speedNorm - 0.1) / 0.42))
+          const age = ts - s.bornAt
+          if (age >= s.life) {
+            s.active = false
+            el.style.opacity = '0'
+            continue
+          }
 
-      for (let i = 0; i < POOL_SIZE; i += 1) {
-        const el = trailRefs.current[i]
-        if (!el) continue
+          moving = true
+          const progress = age / s.life
+          s.x += s.vx
+          s.y += s.vy
+          s.vx *= 0.93
+          s.vy = s.vy * 0.93 + 0.045
 
-        const t = (i + 1) / POOL_SIZE
-        const scaledT = t * (CHAIN_NODES - 1)
-        const segIdx = Math.min(CHAIN_NODES - 2, Math.floor(scaledT))
-        const frac = scaledT - segIdx
-
-        const px = points[segIdx].x + (points[segIdx + 1].x - points[segIdx].x) * frac
-        const py = points[segIdx].y + (points[segIdx + 1].y - points[segIdx].y) * frac
-
-        const tucked =
-          Math.abs(px - points[0].x) < 0.5 && Math.abs(py - points[0].y) < 0.5
-        const isPrimary = (i + 1) % 3 === 0
-        const activationWeight = isPrimary ? 1 : midpointWeight
-        const trailScale = Math.max(0.15, currentScale * Math.pow(0.28, t))
-        const baseOpacity = 0.34 * (1 - t * 0.82)
-        const finalOpacity = tucked
-          ? 0
-          : baseOpacity * activationWeight * (0.4 + 0.6 * speedNorm)
-
-        el.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0) translate(-50%, -50%) scale(${trailScale.toFixed(3)})`
-        el.style.opacity = finalOpacity.toFixed(3)
-      }
-
-      // Animate click spark & ember burst particles
-      const ts = now || performance.now()
-      for (let i = 0; i < SPARK_POOL_SIZE; i += 1) {
-        const s = sparks[i]
-        const el = sparkRefs.current[i]
-        if (!s.active || !el) continue
-
-        const age = ts - s.bornAt
-        if (age >= s.life) {
-          s.active = false
-          el.style.opacity = '0'
-          continue
+          const alpha = Math.max(0, 1 - progress * progress)
+          const scale = Math.max(0.2, 1.15 - progress * 0.75)
+          el.style.transform = `translate3d(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px, 0) translate(-50%, -50%) rotate(${s.angle.toFixed(1)}deg) scale(${scale.toFixed(3)})`
+          el.style.opacity = (alpha * 0.9).toFixed(3)
         }
-
-        moving = true
-        const progress = age / s.life
-        s.x += s.vx
-        s.y += s.vy
-        s.vx *= 0.93
-        s.vy = s.vy * 0.93 + 0.045 // subtle ember drift
-
-        const alpha = Math.max(0, 1 - progress * progress)
-        const scale = Math.max(0.2, 1.15 - progress * 0.75)
-        el.style.transform = `translate3d(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px, 0) translate(-50%, -50%) rotate(${s.angle.toFixed(1)}deg) scale(${scale.toFixed(3)})`
-        el.style.opacity = (alpha * 0.9).toFixed(3)
       }
 
       if (!moving) {
+        syncVisibility()
         rafId = 0
         return
       }
@@ -229,7 +261,7 @@ export default function CustomCursor() {
     }
 
     const handlePointerMove = (e) => {
-      if (e.pointerType === 'touch') return
+      if (!customCursorEnabled || e.pointerType === 'touch') return
       const firstShow = !visible
       targetX = e.clientX
       targetY = e.clientY
@@ -252,7 +284,14 @@ export default function CustomCursor() {
     }
 
     const handlePointerDown = (e) => {
-      if (e.pointerType === 'touch' || e.button !== 0 || reducedMq.matches) return
+      if (
+        !clickSparksEnabled ||
+        e.pointerType === 'touch' ||
+        e.button !== 0 ||
+        reducedMq.matches
+      ) {
+        return
+      }
       const now = performance.now()
       const cx = e.clientX
       const cy = e.clientY
@@ -274,6 +313,7 @@ export default function CustomCursor() {
         slot.life = 460 + Math.random() * 140
       }
 
+      syncVisibility()
       schedule()
     }
 
@@ -296,10 +336,14 @@ export default function CustomCursor() {
       }
     }
 
-    window.addEventListener('pointermove', handlePointerMove, { passive: true })
-    window.addEventListener('pointerdown', handlePointerDown, { passive: true })
-    document.addEventListener('mouseleave', handleMouseLeave)
-    window.addEventListener('blur', handleMouseLeave)
+    if (customCursorEnabled) {
+      window.addEventListener('pointermove', handlePointerMove, { passive: true })
+      document.addEventListener('mouseleave', handleMouseLeave)
+      window.addEventListener('blur', handleMouseLeave)
+    }
+    if (clickSparksEnabled) {
+      window.addEventListener('pointerdown', handlePointerDown, { passive: true })
+    }
     fineMq.addEventListener?.('change', handlePreferenceChange)
     reducedMq.addEventListener?.('change', handlePreferenceChange)
 
@@ -312,9 +356,12 @@ export default function CustomCursor() {
       reducedMq.removeEventListener?.('change', handlePreferenceChange)
       if (rafId) window.cancelAnimationFrame(rafId)
       document.documentElement.classList.remove('has-custom-cursor')
-      styleEl.remove()
+      styleEl?.remove()
+      for (let i = 0; i < SPARK_POOL_SIZE; i += 1) {
+        if (sparkRefs.current[i]) sparkRefs.current[i].style.opacity = '0'
+      }
     }
-  }, [])
+  }, [customCursorEnabled, clickSparksEnabled])
 
   return (
     <div
