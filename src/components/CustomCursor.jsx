@@ -38,6 +38,53 @@ export default function CustomCursor() {
   const mainDotRef = useRef(null)
   const trailRefs = useRef([])
   const sparkRefs = useRef([])
+  const lastPointerRef = useRef({
+    x: -100,
+    y: -100,
+    hasPosition: false,
+    insideViewport: false,
+    overForm: false,
+    isHoveringInteractive: false,
+  })
+
+  // Always track latest pointer coordinates on fine-pointer devices, even in 'normal' mode
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const fineMq = window.matchMedia('(pointer: fine)')
+
+    const recordPointer = (e) => {
+      if (!fineMq.matches || e.pointerType === 'touch') return
+      const targetEl = e.target instanceof Element ? e.target : null
+      const overForm = Boolean(targetEl?.closest(FORM_SELECTOR))
+      const isHoveringInteractive = !overForm && Boolean(targetEl?.closest(INTERACTIVE_SELECTOR))
+      lastPointerRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        hasPosition: true,
+        insideViewport: true,
+        overForm,
+        isHoveringInteractive,
+      }
+    }
+
+    const markOutside = () => {
+      lastPointerRef.current.insideViewport = false
+    }
+
+    window.addEventListener('pointermove', recordPointer, { passive: true })
+    window.addEventListener('pointerdown', recordPointer, { passive: true })
+    window.addEventListener('click', recordPointer, { passive: true })
+    document.addEventListener('mouseleave', markOutside)
+    window.addEventListener('blur', markOutside)
+
+    return () => {
+      window.removeEventListener('pointermove', recordPointer)
+      window.removeEventListener('pointerdown', recordPointer)
+      window.removeEventListener('click', recordPointer)
+      document.removeEventListener('mouseleave', markOutside)
+      window.removeEventListener('blur', markOutside)
+    }
+  }, [])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -89,19 +136,22 @@ export default function CustomCursor() {
       }
     }
 
-    let targetX = -100
-    let targetY = -100
-    let prevX = -100
-    let prevY = -100
+    const snap = lastPointerRef.current
+    const canSnapOnMount = customCursorEnabled && snap.hasPosition && snap.insideViewport
+
+    let targetX = canSnapOnMount ? snap.x : -100
+    let targetY = canSnapOnMount ? snap.y : -100
+    let prevX = targetX
+    let prevY = targetY
     let smoothSpeed = 0
-    let currentScale = 1
-    let visible = false
-    let overForm = false
-    let isHoveringInteractive = false
+    let overForm = canSnapOnMount ? snap.overForm : false
+    let isHoveringInteractive = canSnapOnMount ? snap.isHoveringInteractive : false
+    let currentScale = isHoveringInteractive ? 1.5 : 1
+    let visible = canSnapOnMount
     let rafId = 0
     let sparkWriteIdx = 0
 
-    const points = Array.from({ length: CHAIN_NODES }, () => ({ x: -100, y: -100 }))
+    const points = Array.from({ length: CHAIN_NODES }, () => ({ x: targetX, y: targetY }))
     const sparks = Array.from({ length: SPARK_POOL_SIZE }, () => ({
       active: false,
       x: 0,
@@ -259,6 +309,19 @@ export default function CustomCursor() {
       if (!rafId) {
         rafId = window.requestAnimationFrame(tick)
       }
+    }
+
+    if (canSnapOnMount) {
+      const mainEl = mainDotRef.current
+      if (mainEl) {
+        mainEl.style.transform = `translate3d(${targetX.toFixed(2)}px, ${targetY.toFixed(2)}px, 0) translate(-50%, -50%) scale(${currentScale.toFixed(3)})`
+        mainEl.style.backgroundColor = isHoveringInteractive ? '#9E1B24' : '#111114'
+        mainEl.style.boxShadow = isHoveringInteractive
+          ? '0 0 0 2px rgba(158, 27, 36, 0.32)'
+          : 'none'
+      }
+      syncVisibility()
+      schedule()
     }
 
     const handlePointerMove = (e) => {
