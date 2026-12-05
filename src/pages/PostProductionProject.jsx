@@ -26,7 +26,7 @@ function ProjectBlock({ block }) {
         {cleanHtml && (
           <div
             dangerouslySetInnerHTML={{ __html: cleanHtml }}
-            className="mt-3 max-w-3xl text-base leading-relaxed text-[#27272A] [&_h1]:font-editorial [&_h1]:text-3xl [&_h1]:font-medium [&_h1]:text-[#111114] [&_h1]:my-2 [&_h2]:font-editorial [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:text-[#111114] [&_h2]:my-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-[#111114] [&_h3]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2"
+            className="mt-3 w-full text-base leading-relaxed text-[#27272A] [&_h1]:font-editorial [&_h1]:text-3xl [&_h1]:font-medium [&_h1]:text-[#111114] [&_h1]:my-2 [&_h2]:font-editorial [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:text-[#111114] [&_h2]:my-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-[#111114] [&_h3]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2"
           />
         )}
       </div>
@@ -80,7 +80,7 @@ function ProjectBlock({ block }) {
             {block.title}
           </h3>
         )}
-        <div className="relative aspect-video w-full overflow-hidden border border-[#111114]/12 bg-[#141418]">
+        <div className="relative aspect-video max-h-[72svh] w-full overflow-hidden rounded-lg border border-[#111114]/12 bg-[#141418] lg:max-h-[calc(100svh-11.5rem)]">
           {block.mediaUrl ? (() => {
             const embed = getVideoEmbedInfo(block.mediaUrl)
             if (embed.kind === 'iframe') {
@@ -225,7 +225,8 @@ export default function PostProductionProject() {
 
   return (
     <main className="min-h-screen bg-[#F5F2EB] pt-24 pb-24 text-[#111114] md:pt-28 md:pb-28">
-      <div className="mx-auto max-w-[1440px] px-6 md:px-14">
+      <div className="w-full px-6 md:px-14">
+        <div className="mx-auto w-full max-w-[calc((100svh-11.5rem)*16/9)]">
         {/* Top Action Bar */}
         <div className="mb-6 flex items-center justify-between border-b border-[#111114]/10 pb-4">
           <Link
@@ -363,7 +364,7 @@ export default function PostProductionProject() {
             ))}
           </div>
 
-          <p className="mt-6 max-w-3xl text-base leading-relaxed text-[#27272A] md:text-lg">
+          <p className="mt-6 w-full text-base leading-relaxed text-[#27272A] md:text-lg">
             {project.description}
           </p>
         </div>
@@ -408,6 +409,7 @@ export default function PostProductionProject() {
             </div>
           </section>
         )}
+        </div>
       </div>
     </main>
   )
