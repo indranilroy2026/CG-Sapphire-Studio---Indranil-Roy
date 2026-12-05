@@ -1805,9 +1805,12 @@ function AdminWorkspace({ user, onSignOut }) {
                       const libraryItems = []
                       const pushItem = (label, url) => {
                         const clean = typeof url === 'string' ? url.trim() : ''
-                        if (!clean || seen.has(clean)) return
+                        if (!clean || clean.startsWith('data:') || seen.has(clean)) return
+                        const resolved = normalizeOgImageUrl(clean) || clean
+                        if (seen.has(resolved)) return
                         seen.add(clean)
-                        libraryItems.push({ label, url: clean })
+                        seen.add(resolved)
+                        libraryItems.push({ label, url: resolved })
                       }
 
                       ogUploadedImages.forEach((item) => pushItem(item.label, item.url))
@@ -1883,7 +1886,7 @@ function AdminWorkspace({ user, onSignOut }) {
                                 >
                                   <div className="aspect-[1200/630] w-full overflow-hidden bg-[#111114]/5">
                                     <img
-                                      src={item.url}
+                                      src={resolvedUrl}
                                       alt={item.label}
                                       loading="lazy"
                                       className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
