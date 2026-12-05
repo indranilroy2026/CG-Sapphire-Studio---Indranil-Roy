@@ -809,9 +809,9 @@ function AdminWorkspace({ user, onSignOut }) {
   const totalProjects = Object.values(portfolioMap).reduce((sum, list) => sum + list.length, 0)
 
   return (
-    <div className="flex min-h-screen bg-[#F5F2EB] text-[#111114]">
+    <div className="flex min-h-screen overflow-x-clip bg-[#F5F2EB] text-[#111114]">
       {/* Left Sidebar (Desktop) */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-[#111114]/12 bg-[#FFFDF9]/80 lg:flex">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-[#111114]/12 bg-[#FFFDF9]/80 lg:sticky lg:top-0 lg:flex lg:h-screen lg:self-start">
         <div className="border-b border-[#111114]/10 px-6 py-5">
           <p className="font-mono-label text-[11px] font-semibold tracking-[0.22em] text-[#785308] uppercase">
             CG SAPPHIRE STUDIO
