@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 
-const TRAIL_COUNT = 12
-const TRAIL_COLORS = Array.from({ length: TRAIL_COUNT }, (_, i) =>
+const CHAIN_NODES = 6 // Short 6-node spine keeps physical tail length compact
+const POOL_SIZE = 15 // 5 primary evenly-spaced dots + 10 midpoint gap-fill dots
+const TRAIL_COLORS = Array.from({ length: POOL_SIZE }, (_, i) =>
   i % 2 === 0 ? '#9E1B24' : '#111114'
 )
 
@@ -60,7 +61,7 @@ export default function CustomCursor() {
     let isHoveringInteractive = false
     let rafId = 0
 
-    const points = Array.from({ length: TRAIL_COUNT + 1 }, () => ({ x: -100, y: -100 }))
+    const points = Array.from({ length: CHAIN_NODES }, () => ({ x: -100, y: -100 }))
 
     const syncVisibility = () => {
       const root = rootRef.current
@@ -107,12 +108,12 @@ export default function CustomCursor() {
         currentScale = targetScale
       }
 
-      // Trailing dots follow previous dot smoothly and tuck under head when idle
-      for (let i = 1; i <= TRAIL_COUNT; i += 1) {
+      // Short 6-node spine with snappy 0.44 lerp keeps physical tail length compact
+      for (let i = 1; i < CHAIN_NODES; i += 1) {
         const prev = points[i - 1]
         const curr = points[i]
-        curr.x += (prev.x - curr.x) * 0.42
-        curr.y += (prev.y - curr.y) * 0.42
+        curr.x += (prev.x - curr.x) * 0.44
+        curr.y += (prev.y - curr.y) * 0.44
 
         if (Math.abs(prev.x - curr.x) >= 0.08 || Math.abs(prev.y - curr.y) >= 0.08) {
           moving = true
@@ -131,25 +132,33 @@ export default function CustomCursor() {
           : 'none'
       }
 
-      // Smoothly ramp active trail count from ~1.5 faint dots at slow speed up to 12 at high speed
-      const activeTrailFloat = 1.5 + speedNorm * (TRAIL_COUNT - 1.5)
+      // Fade in intermediate midpoint dots only as speed rises, filling gaps without lengthening tail
+      const midpointWeight = Math.max(0, Math.min(1, (speedNorm - 0.1) / 0.42))
 
-      for (let i = 0; i < TRAIL_COUNT; i += 1) {
+      for (let i = 0; i < POOL_SIZE; i += 1) {
         const el = trailRefs.current[i]
-        if (el) {
-          const p = points[i + 1]
-          const tucked =
-            Math.abs(p.x - points[0].x) < 0.5 && Math.abs(p.y - points[0].y) < 0.5
-          const activationWeight = Math.max(0, Math.min(1, activeTrailFloat - i))
-          const trailScale = Math.max(0.15, currentScale * Math.pow(0.84, i + 1))
-          const baseOpacity = 0.34 * (1 - i / (TRAIL_COUNT + 1))
-          const finalOpacity = tucked
-            ? 0
-            : baseOpacity * activationWeight * (0.35 + 0.65 * speedNorm)
+        if (!el) continue
 
-          el.style.transform = `translate3d(${p.x.toFixed(2)}px, ${p.y.toFixed(2)}px, 0) translate(-50%, -50%) scale(${trailScale.toFixed(3)})`
-          el.style.opacity = finalOpacity.toFixed(3)
-        }
+        const t = (i + 1) / POOL_SIZE
+        const scaledT = t * (CHAIN_NODES - 1)
+        const segIdx = Math.min(CHAIN_NODES - 2, Math.floor(scaledT))
+        const frac = scaledT - segIdx
+
+        const px = points[segIdx].x + (points[segIdx + 1].x - points[segIdx].x) * frac
+        const py = points[segIdx].y + (points[segIdx + 1].y - points[segIdx].y) * frac
+
+        const tucked =
+          Math.abs(px - points[0].x) < 0.5 && Math.abs(py - points[0].y) < 0.5
+        const isPrimary = (i + 1) % 3 === 0
+        const activationWeight = isPrimary ? 1 : midpointWeight
+        const trailScale = Math.max(0.15, currentScale * Math.pow(0.28, t))
+        const baseOpacity = 0.34 * (1 - t * 0.82)
+        const finalOpacity = tucked
+          ? 0
+          : baseOpacity * activationWeight * (0.4 + 0.6 * speedNorm)
+
+        el.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0) translate(-50%, -50%) scale(${trailScale.toFixed(3)})`
+        el.style.opacity = finalOpacity.toFixed(3)
       }
 
       if (!moving) {
@@ -174,7 +183,7 @@ export default function CustomCursor() {
       if (firstShow) {
         prevX = targetX
         prevY = targetY
-        for (let i = 0; i <= TRAIL_COUNT; i += 1) {
+        for (let i = 0; i < CHAIN_NODES; i += 1) {
           points[i].x = targetX
           points[i].y = targetY
         }
