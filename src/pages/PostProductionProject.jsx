@@ -26,7 +26,7 @@ function ProjectBlock({ block }) {
         {cleanHtml && (
           <div
             dangerouslySetInnerHTML={{ __html: cleanHtml }}
-            className="mt-3 w-full text-base leading-relaxed text-[#27272A] [&_h1]:font-editorial [&_h1]:text-3xl [&_h1]:font-medium [&_h1]:text-[#111114] [&_h1]:my-2 [&_h2]:font-editorial [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:text-[#111114] [&_h2]:my-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-[#111114] [&_h3]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2"
+            className="mt-3 w-full text-base leading-relaxed text-[#27272A] [&_a]:text-[#785308] [&_a]:underline [&_a]:underline-offset-4 [&_a]:transition-colors hover:[&_a]:text-[#111114] [&_h1]:font-editorial [&_h1]:text-3xl [&_h1]:font-medium [&_h1]:text-[#111114] [&_h1]:my-2 [&_h2]:font-editorial [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:text-[#111114] [&_h2]:my-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-[#111114] [&_h3]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2"
           />
         )}
       </div>
@@ -364,9 +364,14 @@ export default function PostProductionProject() {
             ))}
           </div>
 
-          <p className="mt-6 w-full text-base leading-relaxed text-[#27272A] md:text-lg">
-            {project.description}
-          </p>
+          {project.description && (
+            <p
+              dangerouslySetInnerHTML={{
+                __html: sanitizeRichHtml(project.description || ''),
+              }}
+              className="mt-6 w-full text-base leading-relaxed text-[#27272A] md:text-lg [&_a]:text-[#785308] [&_a]:underline [&_a]:underline-offset-4 [&_a]:transition-colors hover:[&_a]:text-[#111114]"
+            />
+          )}
         </div>
 
         {/* Modular Inline Blocks */}

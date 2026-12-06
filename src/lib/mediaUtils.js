@@ -41,6 +41,7 @@ export function getVideoEmbedInfo(url = '') {
 }
 
 const ALLOWED_TAGS = new Set([
+  'A',
   'H1',
   'H2',
   'H3',
@@ -60,17 +61,79 @@ const ALLOWED_TAGS = new Set([
   'LI',
 ])
 
+function normalizeExternalHref(raw = '') {
+  const trimmed = String(raw || '').trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href
+    }
+  } catch {
+    // invalid URL
+  }
+  return null
+}
+
+const PLAIN_URL_REGEX = /(https?:\/\/[^\s<>"'`)\]]+)/gi
+
 export function sanitizeRichHtml(input = '') {
   if (!input || typeof window === 'undefined') return ''
-  // Plain text fallback (if no HTML tags)
+
+  const doc = new DOMParser().parseFromString('', 'text/html')
   if (!/<[a-z][\s\S]*>/i.test(input)) {
-    return input
+    doc.body.textContent = input
+  } else {
+    const parsed = new DOMParser().parseFromString(input, 'text/html')
+    doc.body.innerHTML = parsed.body.innerHTML
   }
 
-  const doc = new DOMParser().parseFromString(input, 'text/html')
+  const autoLinkTextNode = (textNode) => {
+    const text = textNode.nodeValue || ''
+    PLAIN_URL_REGEX.lastIndex = 0
+    if (!PLAIN_URL_REGEX.test(text)) return
+    PLAIN_URL_REGEX.lastIndex = 0
 
-  const cleanNode = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) return
+    const frag = doc.createDocumentFragment()
+    let lastIndex = 0
+    let match
+    while ((match = PLAIN_URL_REGEX.exec(text)) !== null) {
+      let url = match[0]
+      let trailing = ''
+      while (/[.,;:!?)]$/.test(url)) {
+        trailing = url.slice(-1) + trailing
+        url = url.slice(0, -1)
+      }
+      const safeHref = normalizeExternalHref(url)
+      if (match.index > lastIndex) {
+        frag.appendChild(doc.createTextNode(text.slice(lastIndex, match.index)))
+      }
+      if (safeHref) {
+        const anchor = doc.createElement('a')
+        anchor.setAttribute('href', safeHref)
+        anchor.setAttribute('target', '_blank')
+        anchor.setAttribute('rel', 'noopener noreferrer')
+        anchor.textContent = url
+        frag.appendChild(anchor)
+      } else {
+        frag.appendChild(doc.createTextNode(url))
+      }
+      if (trailing) {
+        frag.appendChild(doc.createTextNode(trailing))
+      }
+      lastIndex = match.index + match[0].length
+    }
+    if (lastIndex < text.length) {
+      frag.appendChild(doc.createTextNode(text.slice(lastIndex)))
+    }
+    textNode.parentNode?.replaceChild(frag, textNode)
+  }
+
+  const cleanNode = (node, insideAnchor = false) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!insideAnchor) autoLinkTextNode(node)
+      return
+    }
     if (node.nodeType !== Node.ELEMENT_NODE) {
       node.remove()
       return
@@ -81,17 +144,35 @@ export function sanitizeRichHtml(input = '') {
       node.remove()
       return
     }
+
+    const isAnchor = node.tagName === 'A'
+    const rawHref = isAnchor ? node.getAttribute('href') || '' : ''
+
     // Strip all attributes to keep markup clean and safe
     for (const attr of [...node.attributes]) {
       node.removeAttribute(attr.name)
     }
+
+    if (isAnchor) {
+      const safeHref = normalizeExternalHref(rawHref)
+      if (!safeHref) {
+        const parent = node.parentNode
+        while (node.firstChild) parent.insertBefore(node.firstChild, node)
+        node.remove()
+        return
+      }
+      node.setAttribute('href', safeHref)
+      node.setAttribute('target', '_blank')
+      node.setAttribute('rel', 'noopener noreferrer')
+    }
+
     for (const child of [...node.childNodes]) {
-      cleanNode(child)
+      cleanNode(child, insideAnchor || isAnchor)
     }
   }
 
   for (const child of [...doc.body.childNodes]) {
-    cleanNode(child)
+    cleanNode(child, false)
   }
 
   return doc.body.innerHTML
