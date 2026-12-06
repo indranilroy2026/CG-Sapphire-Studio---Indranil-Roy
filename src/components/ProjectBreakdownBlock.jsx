@@ -28,7 +28,7 @@ export function ImageLightbox({ image, onClose }) {
       aria-modal="true"
       aria-label={image.alt || 'Full-screen image preview'}
       onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0B0B0D]/90 p-4 backdrop-blur-sm sm:p-8"
+      className="fixed inset-0 z-[100] flex h-[100svh] w-screen flex-col items-center justify-center bg-black/92 p-3 backdrop-blur-sm sm:p-6"
     >
       <button
         type="button"
@@ -41,15 +41,15 @@ export function ImageLightbox({ image, onClose }) {
 
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90svh] max-w-6xl flex-col items-center"
+        className="flex flex-col items-center justify-center"
       >
         <img
           src={image.src}
           alt={image.alt || 'Project frame'}
-          className="max-h-[80svh] max-w-full rounded-lg border border-white/10 object-contain shadow-2xl"
+          className="h-auto max-h-[88svh] w-auto max-w-[94vw] rounded-lg border border-white/10 object-contain shadow-2xl"
         />
         {image.caption && (
-          <p className="mt-3 max-w-2xl text-center text-sm text-[#D4D4D8]">
+          <p className="mt-3 max-w-3xl text-center text-sm text-[#D4D4D8]">
             {image.caption}
           </p>
         )}
@@ -81,14 +81,14 @@ function ZoomableImage({ src, alt, caption, onOpenLightbox }) {
     <button
       type="button"
       onClick={() => onOpenLightbox?.({ src, alt, caption })}
-      className="group relative block aspect-[16/9] w-full cursor-zoom-in overflow-hidden rounded-lg border border-[#111114]/12 bg-[#141418] text-left"
+      className="group relative block w-full cursor-zoom-in overflow-hidden rounded-lg border border-[#111114]/12 bg-[#141418] text-left transition-colors hover:border-[#785308]/45"
       aria-label={`View full-screen: ${alt || 'Project frame'}`}
     >
       <img
         src={src}
         alt={alt || 'Project frame'}
         loading="lazy"
-        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+        className="block h-auto w-full object-contain transition-opacity duration-200 group-hover:opacity-95"
       />
       <span className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium text-[#F5F2EB] opacity-0 transition-opacity duration-200 group-hover:opacity-100">
         <ZoomIn className="h-3 w-3" />
