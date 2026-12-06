@@ -91,7 +91,7 @@ export default function Navbar() {
             className="overflow-hidden border-b border-black/10 bg-[#EDEFF2]/95 backdrop-blur-md lg:hidden"
           >
             <ul className="flex w-full flex-col px-6 py-4">
-              {NAV_LINKS.map((item) => (
+              {visibleLinks.map((item) => (
                 <li key={item.to} className="border-b border-black/5 last:border-b-0">
                   <NavLink
                     to={item.to}
