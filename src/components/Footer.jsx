@@ -19,6 +19,14 @@ const DISCIPLINE_LINKS = [
 
 function SocialPlatformIcon({ label = '', url = '' }) {
   const key = `${label} ${url}`.toLowerCase()
+  if (key.includes('cgtrader')) {
+    return (
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 2.5L20 7v10l-8 4.5L4 17V7l8-4.5z" />
+        <path d="M12 12l8-5M12 12v9.5M12 12L4 7" />
+      </svg>
+    )
+  }
   if (key.includes('instagram')) {
     return (
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">

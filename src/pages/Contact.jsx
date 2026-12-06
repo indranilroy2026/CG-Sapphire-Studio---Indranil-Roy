@@ -402,6 +402,10 @@ export default function Contact() {
                   const isLinkedIn =
                     social.id === 'linkedin' ||
                     social.label?.toLowerCase().includes('linkedin')
+                  const isCgTrader =
+                    social.id === 'cgtrader' ||
+                    social.label?.toLowerCase().includes('cgtrader') ||
+                    social.url?.toLowerCase().includes('cgtrader')
                   return (
                     <a
                       key={social.id}
@@ -410,7 +414,21 @@ export default function Contact() {
                       rel="noopener noreferrer"
                       className="group inline-flex items-center gap-2.5 text-base font-medium text-[#111114] transition-colors hover:text-[#785308]"
                     >
-                      {isLinkedIn ? (
+                      {isCgTrader ? (
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                          className="h-[18px] w-[18px] shrink-0 text-[#785308]"
+                        >
+                          <path d="M12 2.5L20 7v10l-8 4.5L4 17V7l8-4.5z" />
+                          <path d="M12 12l8-5M12 12v9.5M12 12L4 7" />
+                        </svg>
+                      ) : isLinkedIn ? (
                         <svg
                           viewBox="0 0 24 24"
                           fill="none"

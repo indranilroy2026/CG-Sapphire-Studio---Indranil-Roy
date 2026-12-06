@@ -39,6 +39,7 @@ import {
   getContactConfig,
   mergeContactConfig,
   saveContactConfig,
+  SOCIALS_DEFAULTS_VERSION,
 } from '../data/contactConfig'
 import { getCvDocuments, saveCvDocuments } from '../data/cvDocuments'
 import {
@@ -717,7 +718,11 @@ function AdminWorkspace({ user, onSignOut }) {
 
   const persistContact = async (e) => {
     e.preventDefault()
-    const payload = { ...contactForm, socialsCustomized: true }
+    const payload = {
+      ...contactForm,
+      socialsCustomized: true,
+      socialsDefaultsVersion: SOCIALS_DEFAULTS_VERSION,
+    }
     setContactForm(payload)
     saveContactConfig(payload)
     if (supabase) {

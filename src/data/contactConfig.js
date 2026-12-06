@@ -38,6 +38,12 @@ export const contactConfig = {
       handle: 'CG Sapphire Studio',
       url: 'https://www.linkedin.com/company/cg-sapphire-studio',
     },
+    {
+      id: 'cgtrader',
+      label: 'CGTrader',
+      handle: 'sapphire01',
+      url: 'https://www.cgtrader.com/designers/sapphire01',
+    },
   ],
   disciplines: [
     'Post Production',
@@ -61,6 +67,8 @@ export const contactConfig = {
   ],
 }
 
+export const SOCIALS_DEFAULTS_VERSION = 2
+
 export function mergeContactConfig(parsed = {}) {
   if (!parsed || typeof parsed !== 'object') return contactConfig
 
@@ -68,7 +76,11 @@ export function mergeContactConfig(parsed = {}) {
     ? parsed.socials.filter((item) => item && (item.url || item.handle || item.label))
     : contactConfig.socials
 
-  if (!parsed.socialsCustomized && socials.length < contactConfig.socials.length) {
+  const needsDefaultMerge =
+    (!parsed.socialsCustomized && socials.length < contactConfig.socials.length) ||
+    (parsed.socialsDefaultsVersion || 0) < SOCIALS_DEFAULTS_VERSION
+
+  if (needsDefaultMerge) {
     const existingIds = new Set(socials.map((s) => (s.id || '').toLowerCase()))
     const existingUrls = new Set(
       socials.map((s) => (s.url || '').trim().toLowerCase().replace(/\/$/, ''))
