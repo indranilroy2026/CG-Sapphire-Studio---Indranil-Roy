@@ -7,6 +7,7 @@ import {
   Loader2,
   Play,
   Plus,
+  Search,
   Sparkles,
   Trash2,
   Upload,
@@ -231,6 +232,10 @@ export default function AdminProjectEditor({
   const [grabbingYt, setGrabbingYt] = useState(false)
   const [videoLoadError, setVideoLoadError] = useState(false)
   const [showMediaPicker, setShowMediaPicker] = useState(false)
+  const [blockLibraryTargetId, setBlockLibraryTargetId] = useState('')
+  const [blockLibraryAssets, setBlockLibraryAssets] = useState([])
+  const [loadingBlockLibrary, setLoadingBlockLibrary] = useState(false)
+  const [blockLibrarySearch, setBlockLibrarySearch] = useState('')
   const [uploadNotice, setUploadNotice] = useState('')
   const [uploadError, setUploadError] = useState('')
   const [bucketMissing, setBucketMissing] = useState(false)
@@ -242,6 +247,98 @@ export default function AdminProjectEditor({
   ).length
   const totalFeaturedInDiscipline = otherFeaturedCount + (form.featured ? 1 : 0)
   const featuredLimitReached = !form.featured && otherFeaturedCount >= 2
+
+  const loadBlockLibraryImages = async () => {
+    const seed = Array.isArray(mediaAssets)
+      ? mediaAssets.filter(
+          (asset) =>
+            !asset?.isVideo &&
+            /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(asset?.name || asset?.url || '')
+        )
+      : []
+
+    if (!supabase) {
+      setBlockLibraryAssets(seed)
+      return
+    }
+
+    setLoadingBlockLibrary(true)
+    try {
+      const collected = []
+      const seenUrls = new Set()
+      const walk = async (folderPath = '', depth = 0) => {
+        const pageSize = 1000
+        let offset = 0
+        const entries = []
+        while (true) {
+          const { data, error } = await supabase.storage
+            .from('studio-media')
+            .list(folderPath, {
+              limit: pageSize,
+              offset,
+              sortBy: { column: 'created_at', order: 'desc' },
+            })
+          if (error || !Array.isArray(data) || data.length === 0) break
+          entries.push(...data)
+          if (data.length < pageSize) break
+          offset += pageSize
+        }
+
+        const subFolders = []
+        for (const item of entries) {
+          if (!item.name || item.name === '.emptyFolderPlaceholder') continue
+          const isFolder = item.id === null || !item.metadata || item.name.endsWith('/')
+          const cleanName = item.name.replace(/\/+$/, '')
+          const fullPath = folderPath ? `${folderPath}/${cleanName}` : cleanName
+          if (isFolder) {
+            if (depth < 4) subFolders.push(fullPath)
+          } else {
+            const mimeType = item.metadata?.mimetype || ''
+            const isVideo =
+              mimeType.startsWith('video/') ||
+              /\.(mp4|webm|mov|m4v|ogg)$/i.test(cleanName)
+            const isImage =
+              !isVideo &&
+              (mimeType.startsWith('image/') ||
+                /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(cleanName))
+            if (isImage) {
+              const { data: urlData } = supabase.storage
+                .from('studio-media')
+                .getPublicUrl(fullPath)
+              if (urlData?.publicUrl && !seenUrls.has(urlData.publicUrl)) {
+                seenUrls.add(urlData.publicUrl)
+                collected.push({
+                  id: item.id || fullPath,
+                  name: cleanName,
+                  path: fullPath,
+                  url: urlData.publicUrl,
+                })
+              }
+            }
+          }
+        }
+        if (subFolders.length > 0) {
+          await Promise.all(subFolders.map((sub) => walk(sub, depth + 1)))
+        }
+      }
+
+      await walk('', 0)
+      for (const item of seed) {
+        if (item?.url && !seenUrls.has(item.url)) {
+          seenUrls.add(item.url)
+          collected.push({
+            id: item.id || item.url,
+            name: item.name || 'Media Asset',
+            path: item.path || item.name || item.url,
+            url: item.url,
+          })
+        }
+      }
+      setBlockLibraryAssets(collected)
+    } finally {
+      setLoadingBlockLibrary(false)
+    }
+  }
 
   const uploadToMediaBucket = async (file, folder, targetKey) => {
     setUploadError('')
@@ -1145,7 +1242,7 @@ export default function AdminProjectEditor({
                         <span className="font-mono-label text-[10px] tracking-[0.14em] text-[#785308] uppercase">
                           {blk.type === 'video' ? 'CLIP BLOCK' : `${blk.type.toUpperCase()} BLOCK`}
                         </span>
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                           {blk.type !== 'text' && (
                             <UploadDropzone
                               compact
@@ -1156,6 +1253,20 @@ export default function AdminProjectEditor({
                               onFileSelect={(file) => handleBlockMediaUpload(file, blk.id, blk.type)}
                               className="mr-1"
                             />
+                          )}
+                          {blk.type === 'image' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBlockLibraryTargetId(blk.id)
+                                setBlockLibrarySearch('')
+                                loadBlockLibraryImages()
+                              }}
+                              className="mr-1 inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#111114]/15 bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-medium text-[#785308] transition-colors hover:bg-[#FFECB5]"
+                            >
+                              <ImageIcon className="h-3 w-3" />
+                              <span>Choose from Library</span>
+                            </button>
                           )}
                           <button
                             type="button"
@@ -1428,6 +1539,128 @@ export default function AdminProjectEditor({
           </div>
         </form>
       </div>
+
+      {/* Image Block Library Picker Modal */}
+      {blockLibraryTargetId && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#111114]/65 p-4 backdrop-blur-xs"
+          onClick={() => setBlockLibraryTargetId('')}
+        >
+          <div
+            className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#111114]/15 bg-[#FFFDF9] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#111114]/10 bg-[#FFF6DD] px-5 py-3.5">
+              <div>
+                <p className="font-mono-label text-[10px] tracking-[0.16em] text-[#785308] uppercase">
+                  studio-media
+                </p>
+                <h3 className="font-editorial text-lg font-medium text-[#111114]">
+                  Choose Image from Library
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => loadBlockLibraryImages()}
+                  disabled={loadingBlockLibrary}
+                  className="cursor-pointer rounded-full border border-[#111114]/15 bg-white px-3 py-1 text-xs font-medium text-[#785308] hover:bg-[#FFE7A0]/50 disabled:opacity-50"
+                >
+                  {loadingBlockLibrary ? 'Loading...' : 'Refresh'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBlockLibraryTargetId('')}
+                  className="cursor-pointer rounded-full border border-[#111114]/15 bg-white p-1.5 text-[#111114] hover:bg-[#FFE7A0]/50"
+                  aria-label="Close library picker"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="border-b border-[#111114]/10 px-5 py-3">
+              <div className="flex items-center gap-2 rounded-xl border border-[#111114]/15 bg-white px-3 py-2">
+                <Search className="h-3.5 w-3.5 text-[#52525B]" />
+                <input
+                  type="text"
+                  value={blockLibrarySearch}
+                  onChange={(e) => setBlockLibrarySearch(e.target.value)}
+                  placeholder="Search by filename or folder (e.g., blocks, hero, og-images)..."
+                  className="w-full bg-transparent text-xs text-[#111114] placeholder:text-[#52525B]/70 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5">
+              {loadingBlockLibrary && blockLibraryAssets.length === 0 ? (
+                <p className="py-10 text-center text-xs text-[#52525B]">
+                  Loading images from studio-media...
+                </p>
+              ) : (() => {
+                const q = blockLibrarySearch.trim().toLowerCase()
+                const filtered = q
+                  ? blockLibraryAssets.filter(
+                      (item) =>
+                        (item.path || '').toLowerCase().includes(q) ||
+                        (item.name || '').toLowerCase().includes(q)
+                    )
+                  : blockLibraryAssets
+
+                if (filtered.length === 0) {
+                  return (
+                    <p className="py-10 text-center text-xs text-[#52525B]">
+                      {q
+                        ? 'No matching images found in studio-media.'
+                        : 'No images found in studio-media yet.'}
+                    </p>
+                  )
+                }
+
+                return (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {filtered.map((item) => (
+                      <button
+                        key={item.url}
+                        type="button"
+                        onClick={() => {
+                          setTransientBlockPreviews((prev) => {
+                            if (!prev[blockLibraryTargetId]) return prev
+                            const next = { ...prev }
+                            delete next[blockLibraryTargetId]
+                            return next
+                          })
+                          updateBlock(blockLibraryTargetId, 'mediaUrl', item.url)
+                          setUploadNotice(`Selected "${item.name}" from Media Library.`)
+                          setBlockLibraryTargetId('')
+                        }}
+                        className="group cursor-pointer overflow-hidden rounded-xl border border-[#111114]/12 bg-[#FFF6DD] text-left transition-all hover:border-[#785308] hover:ring-2 hover:ring-[#FFE7A0]"
+                      >
+                        <div className="aspect-video w-full overflow-hidden bg-[#141418]">
+                          <img
+                            src={item.url}
+                            alt={item.name}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                          />
+                        </div>
+                        <div className="px-2.5 py-2">
+                          <p className="truncate text-xs font-medium text-[#111114]" title={item.path}>
+                            {item.name}
+                          </p>
+                          <p className="truncate font-mono-label text-[10px] text-[#52525B]">
+                            {item.path}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
