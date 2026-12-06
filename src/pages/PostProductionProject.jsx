@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ArrowLeft, Film, Image as ImageIcon, Play, X } from 'lucide-react'
+import { ArrowLeft, Film, Play, X } from 'lucide-react'
 import { usePortfolioProjects } from '../data/portfolioStore'
 import { useSiteSettings } from '../data/siteSettingsStore'
 import {
@@ -10,130 +10,17 @@ import {
   sanitizeRichHtml,
 } from '../lib/mediaUtils'
 import PostProductionCard from '../components/PostProductionCard'
+import ProjectBreakdownBlock, {
+  ImageLightbox,
+} from '../components/ProjectBreakdownBlock'
 
 const EASE_OUT = [0.22, 1, 0.36, 1]
-
-function ProjectBlock({ block }) {
-  if (block.type === 'text') {
-    const cleanHtml = sanitizeRichHtml(block.body || '')
-    return (
-      <div className="border-t border-[#111114]/10 pt-8">
-        {block.title && (
-          <h3 className="font-editorial text-2xl font-medium text-[#111114] md:text-3xl">
-            {block.title}
-          </h3>
-        )}
-        {cleanHtml && (
-          <div
-            dangerouslySetInnerHTML={{ __html: cleanHtml }}
-            className="mt-3 w-full text-base leading-relaxed text-[#27272A] [&_a]:text-[#785308] [&_a]:underline [&_a]:underline-offset-4 [&_a]:transition-colors hover:[&_a]:text-[#111114] [&_h1]:font-editorial [&_h1]:text-3xl [&_h1]:font-medium [&_h1]:text-[#111114] [&_h1]:my-2 [&_h2]:font-editorial [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:text-[#111114] [&_h2]:my-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-[#111114] [&_h3]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2"
-          />
-        )}
-      </div>
-    )
-  }
-
-  if (block.type === 'image') {
-    return (
-      <figure className="border-t border-[#111114]/10 pt-8">
-        {block.title && (
-          <h3 className="font-editorial mb-4 text-2xl font-medium text-[#111114] md:text-3xl">
-            {block.title}
-          </h3>
-        )}
-        <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#111114]/12 bg-[#141418]">
-          {block.mediaUrl ? (
-            <img
-              src={block.mediaUrl}
-              alt={block.title || block.caption || 'Project breakdown frame'}
-              loading="lazy"
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div
-              className="flex h-full w-full flex-col items-center justify-center gap-3 text-[#F5F2EB]/60"
-              style={{
-                backgroundImage:
-                  'radial-gradient(circle at 50% 45%, rgba(255, 231, 160, 0.08), transparent 60%), linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
-                backgroundSize: '100% 100%, 40px 40px, 40px 40px',
-              }}
-            >
-              <ImageIcon className="h-6 w-6 text-[#FFE7A0]/70" strokeWidth={1.5} />
-              <span className="font-mono-label text-xs tracking-[0.18em] uppercase">
-                Still Frame Placeholder
-              </span>
-            </div>
-          )}
-        </div>
-        {block.caption && (
-          <figcaption className="mt-3 text-sm text-[#52525B]">{block.caption}</figcaption>
-        )}
-      </figure>
-    )
-  }
-
-  if (block.type === 'video') {
-    return (
-      <figure className="border-t border-[#111114]/10 pt-8">
-        {block.title && (
-          <h3 className="font-editorial mb-4 text-2xl font-medium text-[#111114] md:text-3xl">
-            {block.title}
-          </h3>
-        )}
-        <div className="relative aspect-video max-h-[72svh] w-full overflow-hidden rounded-lg border border-[#111114]/12 bg-[#141418] lg:max-h-[calc(100svh-11.5rem)]">
-          {block.mediaUrl ? (() => {
-            const embed = getVideoEmbedInfo(block.mediaUrl)
-            if (embed.kind === 'iframe') {
-              return (
-                <iframe
-                  key={embed.src}
-                  src={embed.src}
-                  title={block.title || block.caption || 'Project breakdown clip'}
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                  allowFullScreen
-                  className="h-full w-full border-0"
-                />
-              )
-            }
-            return (
-              <video
-                src={block.mediaUrl}
-                controls
-                playsInline
-                preload="metadata"
-                className="h-full w-full object-cover"
-              />
-            )
-          })() : (
-            <div
-              className="flex h-full w-full flex-col items-center justify-center gap-3 text-[#F5F2EB]/60"
-              style={{
-                backgroundImage:
-                  'radial-gradient(circle at 50% 45%, rgba(255, 231, 160, 0.08), transparent 60%), linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
-                backgroundSize: '100% 100%, 40px 40px, 40px 40px',
-              }}
-            >
-              <Film className="h-6 w-6 text-[#FFE7A0]/70" strokeWidth={1.5} />
-              <span className="font-mono-label text-xs tracking-[0.18em] uppercase">
-                Inline Video Breakdown
-              </span>
-            </div>
-          )}
-        </div>
-        {block.caption && (
-          <figcaption className="mt-3 text-sm text-[#52525B]">{block.caption}</figcaption>
-        )}
-      </figure>
-    )
-  }
-
-  return null
-}
 
 export default function PostProductionProject() {
   const { slug } = useParams()
   const heroVideoRef = useRef(null)
   const [videoFailed, setVideoFailed] = useState(false)
+  const [lightboxImage, setLightboxImage] = useState(null)
   const projects = usePortfolioProjects('post-production', { includeUnlisted: true })
   const { site_seo: siteSeo } = useSiteSettings()
 
@@ -378,7 +265,11 @@ export default function PostProductionProject() {
         {project.blocks && project.blocks.length > 0 && (
           <div className="mt-10 space-y-12">
             {project.blocks.map((block) => (
-              <ProjectBlock key={block.id} block={block} />
+              <ProjectBreakdownBlock
+                key={block.id}
+                block={block}
+                onOpenLightbox={setLightboxImage}
+              />
             ))}
           </div>
         )}
@@ -416,6 +307,7 @@ export default function PostProductionProject() {
         )}
         </div>
       </div>
+      <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
     </main>
   )
 }

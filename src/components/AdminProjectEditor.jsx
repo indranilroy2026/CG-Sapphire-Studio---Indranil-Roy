@@ -232,7 +232,7 @@ export default function AdminProjectEditor({
   const [grabbingYt, setGrabbingYt] = useState(false)
   const [videoLoadError, setVideoLoadError] = useState(false)
   const [showMediaPicker, setShowMediaPicker] = useState(false)
-  const [blockLibraryTargetId, setBlockLibraryTargetId] = useState('')
+  const [blockLibraryTarget, setBlockLibraryTarget] = useState(null) // { blockId, field } | null
   const [blockLibraryAssets, setBlockLibraryAssets] = useState([])
   const [loadingBlockLibrary, setLoadingBlockLibrary] = useState(false)
   const [blockLibrarySearch, setBlockLibrarySearch] = useState('')
@@ -458,20 +458,26 @@ export default function AdminProjectEditor({
     setTimeout(() => URL.revokeObjectURL(tempUrl), 150)
   }
 
-  const handleBlockMediaUpload = async (file, blockId, blockType) => {
+  const handleBlockMediaUpload = async (
+    file,
+    blockId,
+    blockType,
+    field = 'mediaUrl'
+  ) => {
     if (!file) return
 
+    const previewKey = field === 'secondaryMediaUrl' ? `${blockId}:secondary` : blockId
     const tempUrl = URL.createObjectURL(file)
-    setTransientBlockPreviews((prev) => ({ ...prev, [blockId]: tempUrl }))
+    setTransientBlockPreviews((prev) => ({ ...prev, [previewKey]: tempUrl }))
 
     const folder = blockType === 'video' ? 'clips' : 'blocks'
-    const publicUrl = await uploadToMediaBucket(file, folder, blockId)
+    const publicUrl = await uploadToMediaBucket(file, folder, previewKey)
     if (publicUrl) {
-      updateBlock(blockId, 'mediaUrl', publicUrl)
+      updateBlock(blockId, field, publicUrl)
     }
     setTransientBlockPreviews((prev) => {
       const next = { ...prev }
-      delete next[blockId]
+      delete next[previewKey]
       return next
     })
     setTimeout(() => URL.revokeObjectURL(tempUrl), 150)
@@ -617,9 +623,12 @@ export default function AdminProjectEditor({
           : type === 'image'
             ? 'Still Frame'
             : 'Inline Clip',
-      body: type === 'text' ? '' : undefined,
+      body: type === 'text' || type === 'image' ? '' : undefined,
       mediaUrl: type !== 'text' ? '' : undefined,
       caption: type !== 'text' ? '' : undefined,
+      layout: type === 'image' ? 'single' : undefined,
+      secondaryMediaUrl: type === 'image' ? '' : undefined,
+      secondaryCaption: type === 'image' ? '' : undefined,
     }
     setForm((prev) => ({ ...prev, blocks: [...prev.blocks, block] }))
   }
@@ -1243,7 +1252,7 @@ export default function AdminProjectEditor({
                           {blk.type === 'video' ? 'CLIP BLOCK' : `${blk.type.toUpperCase()} BLOCK`}
                         </span>
                         <div className="flex flex-wrap items-center gap-1">
-                          {blk.type !== 'text' && (
+                          {blk.type !== 'text' && (blk.type !== 'image' || (blk.layout || 'single') !== 'two-column') && (
                             <UploadDropzone
                               compact
                               accept={blk.type === 'image' ? 'image/*' : 'video/*'}
@@ -1254,11 +1263,11 @@ export default function AdminProjectEditor({
                               className="mr-1"
                             />
                           )}
-                          {blk.type === 'image' && (
+                          {blk.type === 'image' && (blk.layout || 'single') !== 'two-column' && (
                             <button
                               type="button"
                               onClick={() => {
-                                setBlockLibraryTargetId(blk.id)
+                                setBlockLibraryTarget({ blockId: blk.id, field: 'mediaUrl' })
                                 setBlockLibrarySearch('')
                                 loadBlockLibraryImages()
                               }}
@@ -1308,6 +1317,163 @@ export default function AdminProjectEditor({
                           onChange={(html) => updateBlock(blk.id, 'body', html)}
                           placeholder="Write formatted breakdown notes..."
                         />
+                      ) : blk.type === 'image' ? (
+                        <>
+                          {/* Layout Mode Selector */}
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <span className="font-mono-label mr-1 text-[10px] tracking-[0.12em] text-[#52525B] uppercase">
+                              Layout:
+                            </span>
+                            {[
+                              { id: 'single', label: 'Single' },
+                              { id: 'two-column', label: '2-Column' },
+                              { id: 'text-left-image-right', label: 'Text + Image' },
+                              { id: 'image-left-caption-right', label: 'Image + Note' },
+                            ].map((opt) => {
+                              const active = (blk.layout || 'single') === opt.id
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => updateBlock(blk.id, 'layout', opt.id)}
+                                  className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                    active
+                                      ? 'bg-[#FFE7A0] text-[#111114] shadow-xs'
+                                      : 'border border-[#111114]/15 bg-[#FFFDF9] text-[#52525B] hover:text-[#111114]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              )
+                            })}
+                          </div>
+
+                          {(blk.layout || 'single') === 'two-column' ? (
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                              {[
+                                {
+                                  field: 'mediaUrl',
+                                  captionField: 'caption',
+                                  previewKey: blk.id,
+                                  label: 'Image 1',
+                                },
+                                {
+                                  field: 'secondaryMediaUrl',
+                                  captionField: 'secondaryCaption',
+                                  previewKey: `${blk.id}:secondary`,
+                                  label: 'Image 2',
+                                },
+                              ].map((slot) => {
+                                const src = transientBlockPreviews[slot.previewKey] || blk[slot.field]
+                                return (
+                                  <div
+                                    key={slot.field}
+                                    className="space-y-2 rounded-lg border border-[#111114]/10 bg-[#FFFDF9]/75 p-2.5"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-1">
+                                      <span className="font-mono-label text-[10px] tracking-[0.12em] text-[#785308] uppercase">
+                                        {slot.label}
+                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <UploadDropzone
+                                          compact
+                                          accept="image/*"
+                                          disabled={Boolean(uploadingTarget)}
+                                          uploading={uploadingTarget === slot.previewKey}
+                                          label="Upload"
+                                          onFileSelect={(file) =>
+                                            handleBlockMediaUpload(file, blk.id, 'image', slot.field)
+                                          }
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setBlockLibraryTarget({
+                                              blockId: blk.id,
+                                              field: slot.field,
+                                            })
+                                            setBlockLibrarySearch('')
+                                            loadBlockLibraryImages()
+                                          }}
+                                          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#111114]/15 bg-white px-2 py-0.5 text-[10px] font-medium text-[#785308] hover:bg-[#FFECB5]"
+                                        >
+                                          <ImageIcon className="h-2.5 w-2.5" />
+                                          <span>Library</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                    {src && (
+                                      <div className="aspect-video w-full overflow-hidden rounded border border-[#111114]/15 bg-[#141418]">
+                                        <img
+                                          key={src}
+                                          src={src}
+                                          alt={blk.title || slot.label}
+                                          className="h-full w-full object-cover"
+                                        />
+                                      </div>
+                                    )}
+                                    <input
+                                      type="text"
+                                      value={blk[slot.field] || ''}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, slot.field, e.target.value)
+                                      }
+                                      placeholder={`${slot.label} URL...`}
+                                      className="w-full border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={blk[slot.captionField] || ''}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, slot.captionField, e.target.value)
+                                      }
+                                      placeholder={`${slot.label} caption...`}
+                                      className="w-full border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none"
+                                    />
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          ) : (
+                            <>
+                              {(blk.layout || 'single') === 'text-left-image-right' && (
+                                <RichTextEditor
+                                  value={blk.body || ''}
+                                  onChange={(html) => updateBlock(blk.id, 'body', html)}
+                                  placeholder="Write left-column breakdown text..."
+                                />
+                              )}
+                              {(transientBlockPreviews[blk.id] || blk.mediaUrl) && (
+                                <div className="aspect-video w-full overflow-hidden rounded border border-[#111114]/15 bg-[#141418]">
+                                  <img
+                                    key={transientBlockPreviews[blk.id] || blk.mediaUrl}
+                                    src={transientBlockPreviews[blk.id] || blk.mediaUrl}
+                                    alt={blk.title || ''}
+                                    className="h-full w-full object-cover"
+                                  />
+                                </div>
+                              )}
+                              <input
+                                type="text"
+                                value={blk.mediaUrl || ''}
+                                onChange={(e) => updateBlock(blk.id, 'mediaUrl', e.target.value)}
+                                placeholder="Media URL..."
+                                className="w-full border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                value={blk.caption || ''}
+                                onChange={(e) => updateBlock(blk.id, 'caption', e.target.value)}
+                                placeholder={
+                                  (blk.layout || 'single') === 'image-left-caption-right'
+                                    ? 'Right-column note / caption...'
+                                    : 'Caption...'
+                                }
+                                className="w-full border-b border-[#111114]/15 bg-transparent py-1 text-xs focus:outline-none"
+                              />
+                            </>
+                          )}
+                        </>
                       ) : (
                         <>
                           {(transientBlockPreviews[blk.id] || blk.mediaUrl) && (
@@ -1541,10 +1707,10 @@ export default function AdminProjectEditor({
       </div>
 
       {/* Image Block Library Picker Modal */}
-      {blockLibraryTargetId && (
+      {blockLibraryTarget && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center bg-[#111114]/65 p-4 backdrop-blur-xs"
-          onClick={() => setBlockLibraryTargetId('')}
+          onClick={() => setBlockLibraryTarget(null)}
         >
           <div
             className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#111114]/15 bg-[#FFFDF9] shadow-2xl"
@@ -1570,7 +1736,7 @@ export default function AdminProjectEditor({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBlockLibraryTargetId('')}
+                  onClick={() => setBlockLibraryTarget(null)}
                   className="cursor-pointer rounded-full border border-[#111114]/15 bg-white p-1.5 text-[#111114] hover:bg-[#FFE7A0]/50"
                   aria-label="Close library picker"
                 >
@@ -1624,15 +1790,18 @@ export default function AdminProjectEditor({
                         key={item.url}
                         type="button"
                         onClick={() => {
+                          const { blockId, field } = blockLibraryTarget
+                          const previewKey =
+                            field === 'secondaryMediaUrl' ? `${blockId}:secondary` : blockId
                           setTransientBlockPreviews((prev) => {
-                            if (!prev[blockLibraryTargetId]) return prev
+                            if (!prev[previewKey]) return prev
                             const next = { ...prev }
-                            delete next[blockLibraryTargetId]
+                            delete next[previewKey]
                             return next
                           })
-                          updateBlock(blockLibraryTargetId, 'mediaUrl', item.url)
+                          updateBlock(blockId, field, item.url)
                           setUploadNotice(`Selected "${item.name}" from Media Library.`)
-                          setBlockLibraryTargetId('')
+                          setBlockLibraryTarget(null)
                         }}
                         className="group cursor-pointer overflow-hidden rounded-xl border border-[#111114]/12 bg-[#FFF6DD] text-left transition-all hover:border-[#785308] hover:ring-2 hover:ring-[#FFE7A0]"
                       >
