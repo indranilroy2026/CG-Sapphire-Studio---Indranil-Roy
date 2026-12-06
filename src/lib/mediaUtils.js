@@ -457,3 +457,51 @@ export async function fetchYouTubeDurationSeconds(videoId) {
   })
 }
 
+export function sanitizeStorageFilename(rawName = 'asset') {
+  const cleaned = String(rawName || 'asset')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/-+/g, '-')
+    .replace(/^[._-]+/, '')
+  return cleaned || 'asset'
+}
+
+/**
+ * Preserves the original sanitized filename inside `folder` and only appends
+ * `-2`, `-3`, etc. if an exact filename already exists in that folder.
+ */
+export async function resolveUniqueStoragePath(supabase, bucket, folder, rawFileName) {
+  const cleanFolder = String(folder || '').replace(/^\/+|\/+$/g, '')
+  const safeFile = sanitizeStorageFilename(rawFileName)
+  const lastDot = safeFile.lastIndexOf('.')
+  const base = lastDot > 0 ? safeFile.slice(0, lastDot) : safeFile
+  const ext = lastDot > 0 ? safeFile.slice(lastDot) : ''
+
+  const existingNames = new Set()
+  if (supabase?.storage) {
+    try {
+      const { data } = await supabase.storage
+        .from(bucket)
+        .list(cleanFolder, { limit: 1000 })
+      if (Array.isArray(data)) {
+        for (const item of data) {
+          if (item?.name) existingNames.add(item.name.toLowerCase())
+        }
+      }
+    } catch {
+      // Ignore listing error and fall back to base filename
+    }
+  }
+
+  let candidate = `${base}${ext}`
+  let counter = 2
+  while (existingNames.has(candidate.toLowerCase())) {
+    candidate = `${base}-${counter}${ext}`
+    counter += 1
+  }
+
+  return cleanFolder ? `${cleanFolder}/${candidate}` : candidate
+}
+

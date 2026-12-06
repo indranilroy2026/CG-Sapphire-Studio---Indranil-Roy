@@ -52,7 +52,7 @@ import {
   saveSiteSettings,
 } from '../data/siteSettingsStore'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
-import { optimizeMediaForUpload } from '../lib/mediaUtils'
+import { optimizeMediaForUpload, resolveUniqueStoragePath } from '../lib/mediaUtils'
 import {
   DEFAULT_OG_IMAGE_URL,
   DEFAULT_OG_TITLE,
@@ -391,6 +391,10 @@ function AdminWorkspace({ user, onSignOut }) {
   const [renamingMediaPath, setRenamingMediaPath] = useState('')
   const [renameDraft, setRenameDraft] = useState('')
   const [savingRenamePath, setSavingRenamePath] = useState('')
+  const [mediaViewMode, setMediaViewMode] = useState('folders') // 'folders' | 'all'
+  const [allMediaAssets, setAllMediaAssets] = useState([])
+  const [loadingAllMedia, setLoadingAllMedia] = useState(false)
+  const [showDuplicatesOnly, setShowDuplicatesOnly] = useState(false)
   const [uploadingMedia, setUploadingMedia] = useState(false)
   const [autoOptimiseImages, setAutoOptimiseImages] = useState(true)
   const [autoOptimiseVideos, setAutoOptimiseVideos] = useState(false)
@@ -543,6 +547,49 @@ function AdminWorkspace({ user, onSignOut }) {
     }
   }, [])
 
+  const listFolderEntriesPaginated = async (folderPath = '') => {
+    if (!supabase) return { entries: [], error: null }
+    const entries = []
+    const pageSize = 1000
+    let offset = 0
+    while (true) {
+      const { data, error } = await supabase.storage
+        .from('studio-media')
+        .list(folderPath, {
+          limit: pageSize,
+          offset,
+          sortBy: { column: 'created_at', order: 'desc' },
+        })
+      if (error) return { entries, error }
+      if (!Array.isArray(data) || data.length === 0) break
+      entries.push(...data)
+      if (data.length < pageSize) break
+      offset += pageSize
+    }
+    return { entries, error: null }
+  }
+
+  const buildMediaAssetRecord = (item, folderPath, fullPath, cleanName) => {
+    const { data: urlData } = supabase.storage
+      .from('studio-media')
+      .getPublicUrl(fullPath)
+    if (!urlData?.publicUrl) return null
+    const mimeType = item.metadata?.mimetype || ''
+    const isVideo =
+      mimeType.startsWith('video/') ||
+      /\.(mp4|webm|mov|m4v|ogg)$/i.test(cleanName)
+    return {
+      id: item.id || fullPath,
+      name: cleanName,
+      path: fullPath,
+      folder: folderPath || '',
+      url: urlData.publicUrl,
+      isVideo,
+      size: typeof item.metadata?.size === 'number' ? item.metadata.size : null,
+      createdAt: item.created_at || '',
+    }
+  }
+
   const loadMediaFolder = async (folderPath = mediaFolder) => {
     if (!supabase) return
     setLoadingMedia(true)
@@ -551,22 +598,9 @@ function AdminWorkspace({ user, onSignOut }) {
     setRenamingMediaPath('')
     setRenameDraft('')
 
-    const { data, error } = await supabase.storage
-      .from('studio-media')
-      .list(folderPath, {
-        limit: 100,
-        sortBy: { column: 'created_at', order: 'desc' },
-      })
-
+    const { entries, error } = await listFolderEntriesPaginated(folderPath)
     if (error) {
       setMediaError(`Failed to load Media Library: ${error.message}`)
-      setLoadingMedia(false)
-      return
-    }
-
-    if (!Array.isArray(data)) {
-      setMediaFolders([])
-      setMediaAssets([])
       setLoadingMedia(false)
       return
     }
@@ -574,7 +608,7 @@ function AdminWorkspace({ user, onSignOut }) {
     const folders = []
     const files = []
 
-    for (const item of data) {
+    for (const item of entries) {
       if (!item.name || item.name === '.emptyFolderPlaceholder') continue
       const isFolder = item.id === null || !item.metadata || item.name.endsWith('/')
       const cleanName = item.name.replace(/\/+$/, '')
@@ -586,22 +620,8 @@ function AdminWorkspace({ user, onSignOut }) {
           path: fullPath,
         })
       } else {
-        const { data: urlData } = supabase.storage
-          .from('studio-media')
-          .getPublicUrl(fullPath)
-        const mimeType = item.metadata?.mimetype || ''
-        const isVideo =
-          mimeType.startsWith('video/') ||
-          /\.(mp4|webm|mov|m4v|ogg)$/i.test(cleanName)
-        if (urlData?.publicUrl) {
-          files.push({
-            id: item.id || fullPath,
-            name: cleanName,
-            path: fullPath,
-            url: urlData.publicUrl,
-            isVideo,
-          })
-        }
+        const record = buildMediaAssetRecord(item, folderPath, fullPath, cleanName)
+        if (record) files.push(record)
       }
     }
 
@@ -610,10 +630,50 @@ function AdminWorkspace({ user, onSignOut }) {
     setLoadingMedia(false)
   }
 
+  const loadAllMediaAssets = async () => {
+    if (!supabase) return
+    setLoadingAllMedia(true)
+    setMediaError('')
+    try {
+      const collected = []
+      const walk = async (folderPath, depth = 0) => {
+        const { entries, error } = await listFolderEntriesPaginated(folderPath)
+        if (error || !entries.length) return
+        const subFolders = []
+        for (const item of entries) {
+          if (!item.name || item.name === '.emptyFolderPlaceholder') continue
+          const isFolder = item.id === null || !item.metadata || item.name.endsWith('/')
+          const cleanName = item.name.replace(/\/+$/, '')
+          const fullPath = folderPath ? `${folderPath}/${cleanName}` : cleanName
+          if (isFolder) {
+            if (depth < 4) subFolders.push(fullPath)
+          } else {
+            const record = buildMediaAssetRecord(item, folderPath, fullPath, cleanName)
+            if (record) collected.push(record)
+          }
+        }
+        if (subFolders.length > 0) {
+          await Promise.all(subFolders.map((sub) => walk(sub, depth + 1)))
+        }
+      }
+      await walk('', 0)
+      collected.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      setAllMediaAssets(collected)
+    } finally {
+      setLoadingAllMedia(false)
+    }
+  }
+
   useEffect(() => {
     if (!supabase) return
     loadMediaFolder(mediaFolder)
   }, [mediaFolder])
+
+  useEffect(() => {
+    if (activeNav === 'media' && mediaViewMode === 'all' && supabase) {
+      loadAllMediaAssets()
+    }
+  }, [activeNav, mediaViewMode])
 
   // --- Helpers ---
   const persistSettingKey = async (key, value, message) => {
@@ -771,6 +831,7 @@ function AdminWorkspace({ user, onSignOut }) {
       flashStatus(`Delete failed: ${error.message}`)
     } else {
       setMediaAssets((prev) => prev.filter((item) => item.path !== asset.path))
+      setAllMediaAssets((prev) => prev.filter((item) => item.path !== asset.path))
       setConfirmDeletePath('')
       if (refs.length > 0) {
         setMediaWarning(
@@ -853,6 +914,9 @@ function AdminWorkspace({ user, onSignOut }) {
       setRenamingMediaPath('')
       setRenameDraft('')
       await loadMediaFolder(mediaFolder)
+      if (mediaViewMode === 'all' || allMediaAssets.length > 0) {
+        loadAllMediaAssets()
+      }
       if (ogLibraryAssets.length > 0) {
         loadAllOgLibraryAssets()
       }
@@ -898,7 +962,12 @@ function AdminWorkspace({ user, onSignOut }) {
       setOptimiseStatus(result.statusText)
     }
 
-    const safeName = `${folder}/${Date.now()}-${preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+    const safeName = await resolveUniqueStoragePath(
+      supabase,
+      'studio-media',
+      folder,
+      preparedFile.name
+    )
     const { error } = await supabase.storage.from('studio-media').upload(safeName, preparedFile, {
       upsert: true,
       contentType: preparedFile.type || undefined,
@@ -914,6 +983,9 @@ function AdminWorkspace({ user, onSignOut }) {
       url = data?.publicUrl || ''
       if (url) {
         await loadMediaFolder(mediaFolder)
+        if (mediaViewMode === 'all' || allMediaAssets.length > 0) {
+          loadAllMediaAssets()
+        }
         flashStatus(
           result.statusText
             ? `Uploaded to studio-media (${result.statusText}).`
@@ -2752,145 +2824,270 @@ function AdminWorkspace({ user, onSignOut }) {
                   onFileSelect={(file) => handleUploadAsset(file, mediaFolder || 'library')}
                 />
 
-                {/* Folder breadcrumb bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/70 px-4 py-2.5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#111114]">
-                    <button
-                      type="button"
-                      onClick={() => setMediaFolder('')}
-                      className={`cursor-pointer rounded px-2 py-1 transition-colors ${
-                        mediaFolder === '' ? 'bg-[#FFE7A0]' : 'hover:bg-[#FFE7A0]/50'
-                      }`}
-                    >
-                      studio-media
-                    </button>
-                    {mediaFolder &&
-                      mediaFolder.split('/').map((segment, idx, arr) => {
-                        const targetPath = arr.slice(0, idx + 1).join('/')
-                        const isLast = idx === arr.length - 1
-                        return (
-                          <div key={targetPath} className="flex items-center gap-2">
-                            <span className="text-[#52525B]">/</span>
+                {/* View Switcher & Folder Breadcrumb Bar */}
+                {(() => {
+                  const baseAssets = mediaViewMode === 'all' ? allMediaAssets : mediaAssets
+                  const normalizeDupBase = (name = '') =>
+                    name
+                      .replace(/\.[^.]+$/, '')
+                      .replace(/^\d{10,14}[-_]?/, '')
+                      .replace(/-\d+$/, '')
+                      .toLowerCase()
+                      .trim()
+                  const sizeCounts = new Map()
+                  const nameCounts = new Map()
+                  for (const item of baseAssets) {
+                    if (typeof item.size === 'number' && item.size > 0) {
+                      sizeCounts.set(item.size, (sizeCounts.get(item.size) || 0) + 1)
+                    }
+                    const baseKey = normalizeDupBase(item.name)
+                    if (baseKey) {
+                      nameCounts.set(baseKey, (nameCounts.get(baseKey) || 0) + 1)
+                    }
+                  }
+                  const duplicatePathSet = new Set()
+                  for (const item of baseAssets) {
+                    const sameSize =
+                      typeof item.size === 'number' &&
+                      item.size > 0 &&
+                      (sizeCounts.get(item.size) || 0) > 1
+                    const baseKey = normalizeDupBase(item.name)
+                    const sameName = baseKey && (nameCounts.get(baseKey) || 0) > 1
+                    if (sameSize || sameName) {
+                      duplicatePathSet.add(item.path)
+                    }
+                  }
+                  const displayedAssets = showDuplicatesOnly
+                    ? baseAssets.filter((item) => duplicatePathSet.has(item.path))
+                    : baseAssets
+                  const isLoadingCurrent =
+                    mediaViewMode === 'all' ? loadingAllMedia : loadingMedia
+
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#111114]/10 bg-[#FFF6DD]/70 px-4 py-2.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#111114]">
+                          <div className="mr-1 inline-flex rounded-lg border border-[#111114]/12 bg-white p-0.5">
                             <button
                               type="button"
-                              onClick={() => setMediaFolder(targetPath)}
-                              className={`cursor-pointer rounded px-2 py-1 transition-colors ${
-                                isLast ? 'bg-[#FFE7A0]' : 'hover:bg-[#FFE7A0]/50'
+                              onClick={() => setMediaViewMode('folders')}
+                              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                                mediaViewMode === 'folders'
+                                  ? 'bg-[#FFE7A0] text-[#111114]'
+                                  : 'text-[#52525B] hover:text-[#111114]'
                               }`}
                             >
-                              {segment}
+                              Folders
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMediaViewMode('all')}
+                              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                                mediaViewMode === 'all'
+                                  ? 'bg-[#FFE7A0] text-[#111114]'
+                                  : 'text-[#52525B] hover:text-[#111114]'
+                              }`}
+                            >
+                              All Files{allMediaAssets.length > 0 ? ` (${allMediaAssets.length})` : ''}
                             </button>
                           </div>
-                        )
-                      })}
-                  </div>
-                  {mediaFolder && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const parts = mediaFolder.split('/')
-                        parts.pop()
-                        setMediaFolder(parts.join('/'))
-                      }}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#111114]/15 bg-[#FFFDF9] px-3 py-1 text-xs font-medium hover:bg-[#FFE7A0]/50"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" />
-                      <span>Up</span>
-                    </button>
-                  )}
-                </div>
 
-                {mediaError && (
-                  <div className="flex items-start justify-between gap-3 rounded-xl border border-[#991B1B]/25 bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]">
-                    <span>{mediaError}</span>
-                    <button
-                      type="button"
-                      onClick={() => setMediaError('')}
-                      className="cursor-pointer rounded p-0.5 hover:bg-[#991B1B]/10"
-                      aria-label="Dismiss error"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
+                          {mediaViewMode === 'folders' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setMediaFolder('')}
+                                className={`cursor-pointer rounded px-2 py-1 transition-colors ${
+                                  mediaFolder === '' ? 'bg-[#FFE7A0]' : 'hover:bg-[#FFE7A0]/50'
+                                }`}
+                              >
+                                studio-media
+                              </button>
+                              {mediaFolder &&
+                                mediaFolder.split('/').map((segment, idx, arr) => {
+                                  const targetPath = arr.slice(0, idx + 1).join('/')
+                                  const isLast = idx === arr.length - 1
+                                  return (
+                                    <div key={targetPath} className="flex items-center gap-2">
+                                      <span className="text-[#52525B]">/</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setMediaFolder(targetPath)}
+                                        className={`cursor-pointer rounded px-2 py-1 transition-colors ${
+                                          isLast ? 'bg-[#FFE7A0]' : 'hover:bg-[#FFE7A0]/50'
+                                        }`}
+                                      >
+                                        {segment}
+                                      </button>
+                                    </div>
+                                  )
+                                })}
+                            </>
+                          )}
+                        </div>
 
-                {mediaWarning && (
-                  <div className="flex items-start justify-between gap-3 rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>{mediaWarning}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setMediaWarning('')}
-                      className="cursor-pointer rounded p-0.5 hover:bg-[#92400E]/10"
-                      aria-label="Dismiss warning"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                {loadingMedia ? (
-                  <p className="rounded-xl border border-[#111114]/10 bg-[#FFF6DD] p-6 text-center text-sm text-[#52525B]">
-                    Loading {mediaFolder ? `studio-media/${mediaFolder}` : 'studio-media'}...
-                  </p>
-                ) : mediaFolders.length === 0 && mediaAssets.length === 0 ? (
-                  <p className="rounded-xl border border-[#111114]/10 bg-[#FFF6DD] p-6 text-center text-sm text-[#52525B]">
-                    This folder is empty. Upload an image or clip above.
-                  </p>
-                ) : (
-                  <div className="space-y-5">
-                    {mediaFolders.length > 0 && (
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                        {mediaFolders.map((folder) => (
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
-                            key={folder.path}
                             type="button"
-                            onClick={() => setMediaFolder(folder.path)}
-                            className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#111114]/12 bg-[#FFF6DD] px-4 py-3 text-left transition-colors hover:border-[#111114]/30 hover:bg-[#FFE7A0]/60"
+                            onClick={() => setShowDuplicatesOnly((prev) => !prev)}
+                            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                              showDuplicatesOnly
+                                ? 'border-[#B45309] bg-[#FEF3C7] text-[#92400E]'
+                                : 'border-[#111114]/15 bg-[#FFFDF9] text-[#52525B] hover:text-[#111114]'
+                            }`}
                           >
-                            <Folder className="h-5 w-5 shrink-0 text-[#B45309]" />
-                            <div className="min-w-0">
-                              <div className="truncate text-xs font-semibold text-[#111114]">
-                                {folder.name}
-                              </div>
-                              <div className="text-[11px] text-[#52525B]">Open folder</div>
-                            </div>
+                            Duplicates Only ({duplicatePathSet.size})
                           </button>
-                        ))}
-                      </div>
-                    )}
 
-                    {mediaAssets.length > 0 && (
-                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                        {mediaAssets.map((asset) => {
-                          const isConfirming = confirmDeletePath === asset.path
-                          const isDeleting = deletingMediaPath === asset.path
-                          const isRenaming = renamingMediaPath === asset.path
-                          const isSavingRename = savingRenamePath === asset.path
-                          const refs = isConfirming ? findAssetReferences(asset.url) : []
-
-                          return (
-                            <div
-                              key={asset.id}
-                              className="flex flex-col overflow-hidden rounded-xl border border-[#111114]/12 bg-[#FFF6DD]"
+                          {mediaViewMode === 'all' ? (
+                            <button
+                              type="button"
+                              onClick={() => loadAllMediaAssets()}
+                              disabled={loadingAllMedia}
+                              className="cursor-pointer rounded-lg border border-[#111114]/15 bg-[#FFFDF9] px-3 py-1 text-xs font-medium hover:bg-[#FFE7A0]/50 disabled:opacity-50"
                             >
-                              {asset.isVideo ? (
-                                <video
-                                  src={asset.url}
-                                  muted
-                                  playsInline
-                                  preload="metadata"
-                                  className="aspect-video w-full bg-[#111114] object-cover"
-                                />
-                              ) : (
-                                <img
-                                  src={asset.url}
-                                  alt={asset.name}
-                                  className="aspect-video w-full object-cover"
-                                />
-                              )}
+                              {loadingAllMedia ? 'Scanning...' : 'Refresh'}
+                            </button>
+                          ) : (
+                            mediaFolder && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const parts = mediaFolder.split('/')
+                                  parts.pop()
+                                  setMediaFolder(parts.join('/'))
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#111114]/15 bg-[#FFFDF9] px-3 py-1 text-xs font-medium hover:bg-[#FFE7A0]/50"
+                              >
+                                <ArrowLeft className="h-3.5 w-3.5" />
+                                <span>Up</span>
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+
+                      {mediaError && (
+                        <div className="flex items-start justify-between gap-3 rounded-xl border border-[#991B1B]/25 bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]">
+                          <span>{mediaError}</span>
+                          <button
+                            type="button"
+                            onClick={() => setMediaError('')}
+                            className="cursor-pointer rounded p-0.5 hover:bg-[#991B1B]/10"
+                            aria-label="Dismiss error"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {mediaWarning && (
+                        <div className="flex items-start justify-between gap-3 rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
+                          <div className="flex items-start gap-2">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>{mediaWarning}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setMediaWarning('')}
+                            className="cursor-pointer rounded p-0.5 hover:bg-[#92400E]/10"
+                            aria-label="Dismiss warning"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {isLoadingCurrent ? (
+                        <p className="rounded-xl border border-[#111114]/10 bg-[#FFF6DD] p-6 text-center text-sm text-[#52525B]">
+                          {mediaViewMode === 'all'
+                            ? 'Scanning all folders in studio-media...'
+                            : `Loading ${mediaFolder ? `studio-media/${mediaFolder}` : 'studio-media'}...`}
+                        </p>
+                      ) : (mediaViewMode === 'all' ? displayedAssets.length === 0 : mediaFolders.length === 0 && displayedAssets.length === 0) ? (
+                        <p className="rounded-xl border border-[#111114]/10 bg-[#FFF6DD] p-6 text-center text-sm text-[#52525B]">
+                          {showDuplicatesOnly
+                            ? 'No duplicate files detected in this view.'
+                            : 'This folder is empty. Upload an image or clip above.'}
+                        </p>
+                      ) : (
+                        <div className="space-y-5">
+                          {mediaViewMode === 'folders' && mediaFolders.length > 0 && !showDuplicatesOnly && (
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                              {mediaFolders.map((folder) => (
+                                <button
+                                  key={folder.path}
+                                  type="button"
+                                  onClick={() => setMediaFolder(folder.path)}
+                                  className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#111114]/12 bg-[#FFF6DD] px-4 py-3 text-left transition-colors hover:border-[#111114]/30 hover:bg-[#FFE7A0]/60"
+                                >
+                                  <Folder className="h-5 w-5 shrink-0 text-[#B45309]" />
+                                  <div className="min-w-0">
+                                    <div className="truncate text-xs font-semibold text-[#111114]">
+                                      {folder.name}
+                                    </div>
+                                    <div className="text-[11px] text-[#52525B]">Open folder</div>
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {displayedAssets.length > 0 && (
+                            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                              {displayedAssets.map((asset) => {
+                                const isConfirming = confirmDeletePath === asset.path
+                                const isDeleting = deletingMediaPath === asset.path
+                                const isRenaming = renamingMediaPath === asset.path
+                                const isSavingRename = savingRenamePath === asset.path
+                                const isDuplicate = duplicatePathSet.has(asset.path)
+                                const refs = isConfirming ? findAssetReferences(asset.url) : []
+
+                                return (
+                                  <div
+                                    key={asset.id}
+                                    className="flex flex-col overflow-hidden rounded-xl border border-[#111114]/12 bg-[#FFF6DD]"
+                                  >
+                                    <div className="relative">
+                                      {asset.isVideo ? (
+                                        <video
+                                          src={asset.url}
+                                          muted
+                                          playsInline
+                                          preload="metadata"
+                                          className="aspect-video w-full bg-[#111114] object-cover"
+                                        />
+                                      ) : (
+                                        <img
+                                          src={asset.url}
+                                          alt={asset.name}
+                                          loading="lazy"
+                                          className="aspect-video w-full object-cover"
+                                        />
+                                      )}
+                                      <div className="pointer-events-none absolute top-2 left-2 flex flex-wrap items-center gap-1">
+                                        <span className="font-mono-label rounded bg-[#111114]/75 px-1.5 py-0.5 text-[9px] tracking-[0.1em] text-[#F5F2EB] uppercase">
+                                          {asset.isVideo ? 'VIDEO' : 'IMAGE'}
+                                        </span>
+                                        {isDuplicate && (
+                                          <span className="font-mono-label rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.06em] text-[#92400E]">
+                                            Duplicate?
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    {(asset.folder || asset.size !== null) && (
+                                      <div className="flex items-center justify-between gap-2 border-b border-[#111114]/8 bg-[#FFFBF0] px-2.5 py-1 text-[10px] text-[#52525B]">
+                                        <span className="truncate font-mono-label" title={asset.path}>
+                                          {asset.folder ? `${asset.folder}/` : 'root'}
+                                        </span>
+                                        {asset.size !== null && (
+                                          <span className="shrink-0 font-mono-label">
+                                            {formatBytes(asset.size)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
                               <div className="flex items-center justify-between gap-1.5 p-2.5">
                                 <span className="truncate text-xs font-medium" title={asset.path}>
                                   {asset.name}
@@ -3023,6 +3220,9 @@ function AdminWorkspace({ user, onSignOut }) {
                     )}
                   </div>
                 )}
+                    </>
+                  )
+                })()}
               </div>
             )}
 

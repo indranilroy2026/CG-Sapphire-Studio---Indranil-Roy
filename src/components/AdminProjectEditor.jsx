@@ -20,6 +20,7 @@ import {
   getVideoEmbedInfo,
   getYouTubeThumbnailUrl,
   optimizeMediaForUpload,
+  resolveUniqueStoragePath,
 } from '../lib/mediaUtils'
 import { supabase } from '../lib/supabaseClient'
 import RichTextEditor from './RichTextEditor'
@@ -268,7 +269,12 @@ export default function AdminProjectEditor({
       if (result.statusText) {
         setOptimiseStatus(result.statusText)
       }
-      const safeName = `${folder}/${Date.now()}-${preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+      const safeName = await resolveUniqueStoragePath(
+        supabase,
+        'studio-media',
+        folder,
+        preparedFile.name
+      )
       const { error } = await supabase.storage.from('studio-media').upload(safeName, preparedFile, {
         upsert: true,
         contentType: preparedFile.type || undefined,
