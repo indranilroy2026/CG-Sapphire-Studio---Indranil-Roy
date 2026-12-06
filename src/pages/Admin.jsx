@@ -556,7 +556,7 @@ function AdminWorkspace({ user, onSignOut }) {
   const listFolderEntriesPaginated = async (folderPath = '') => {
     if (!supabase) return { entries: [], error: null }
     const entries = []
-    const pageSize = 1000
+    const pageSize = 100
     let offset = 0
     while (true) {
       const { data, error } = await supabase.storage
@@ -642,9 +642,33 @@ function AdminWorkspace({ user, onSignOut }) {
     setMediaError('')
     try {
       const collected = []
+      const seenPaths = new Set()
+      const visitedFolders = new Set()
+      const KNOWN_SUBFOLDERS = [
+        'blocks',
+        'thumbnails',
+        'og-images',
+        'identity',
+        'clips',
+        'cvs',
+        'videos',
+        'library',
+        'hero',
+      ]
+
       const walk = async (folderPath, depth = 0) => {
+        if (visitedFolders.has(folderPath)) return
+        visitedFolders.add(folderPath)
+
         const { entries, error } = await listFolderEntriesPaginated(folderPath)
-        if (error || !entries.length) return
+        if (error) {
+          setMediaError(
+            `Failed to list "${folderPath || 'studio-media'}": ${error.message}`
+          )
+          return
+        }
+        if (!entries.length) return
+
         const subFolders = []
         for (const item of entries) {
           if (!item.name || item.name === '.emptyFolderPlaceholder') continue
@@ -652,8 +676,11 @@ function AdminWorkspace({ user, onSignOut }) {
           const cleanName = item.name.replace(/\/+$/, '')
           const fullPath = folderPath ? `${folderPath}/${cleanName}` : cleanName
           if (isFolder) {
-            if (depth < 4) subFolders.push(fullPath)
-          } else {
+            if (depth < 4 && !visitedFolders.has(fullPath)) {
+              subFolders.push(fullPath)
+            }
+          } else if (!seenPaths.has(fullPath)) {
+            seenPaths.add(fullPath)
             const record = buildMediaAssetRecord(item, folderPath, fullPath, cleanName)
             if (record) collected.push(record)
           }
@@ -662,7 +689,9 @@ function AdminWorkspace({ user, onSignOut }) {
           await Promise.all(subFolders.map((sub) => walk(sub, depth + 1)))
         }
       }
+
       await walk('', 0)
+      await Promise.all(KNOWN_SUBFOLDERS.map((sub) => walk(sub, 1)))
       collected.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
       setAllMediaAssets(collected)
     } finally {
@@ -927,11 +956,24 @@ function AdminWorkspace({ user, onSignOut }) {
       if (changedProjects.length > 0) {
         setPortfolioMap(nextMap)
         savePortfolioMap(nextMap)
-        await Promise.all(
-          changedProjects.map(({ discipline, proj }) =>
-            upsertProjectInSupabase(discipline, proj).catch(() => {})
-          )
+        const syncResults = await Promise.all(
+          changedProjects.map(async ({ discipline, proj }) => {
+            try {
+              const { error: upsertErr } = await upsertProjectInSupabase(discipline, proj)
+              return upsertErr ? `${proj.title || proj.id}: ${upsertErr.message}` : null
+            } catch (err) {
+              return `${proj.title || proj.id}: ${err?.message || 'Sync error'}`
+            }
+          })
         )
+        const syncErrors = syncResults.filter(Boolean)
+        if (syncErrors.length > 0) {
+          const errMsg = `Failed to sync deleted media cleanup to portfolio_projects (${syncErrors.join('; ')}).`
+          setSyncError(errMsg)
+          setMediaError(errMsg)
+        } else {
+          setSyncError('')
+        }
       }
 
       // Also clean any localStorage project autosave drafts referencing the deleted URL

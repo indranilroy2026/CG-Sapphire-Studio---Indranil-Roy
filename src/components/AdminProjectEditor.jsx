@@ -266,8 +266,23 @@ export default function AdminProjectEditor({
     try {
       const collected = []
       const seenUrls = new Set()
+      const visitedFolders = new Set()
+      const KNOWN_SUBFOLDERS = [
+        'blocks',
+        'thumbnails',
+        'og-images',
+        'identity',
+        'clips',
+        'cvs',
+        'videos',
+        'library',
+        'hero',
+      ]
+
       const walk = async (folderPath = '', depth = 0) => {
-        const pageSize = 1000
+        if (visitedFolders.has(folderPath)) return
+        visitedFolders.add(folderPath)
+        const pageSize = 100
         let offset = 0
         const entries = []
         while (true) {
@@ -278,7 +293,11 @@ export default function AdminProjectEditor({
               offset,
               sortBy: { column: 'created_at', order: 'desc' },
             })
-          if (error || !Array.isArray(data) || data.length === 0) break
+          if (error) {
+            setUploadError(`Media Library error (${folderPath || 'root'}): ${error.message}`)
+            break
+          }
+          if (!Array.isArray(data) || data.length === 0) break
           entries.push(...data)
           if (data.length < pageSize) break
           offset += pageSize
@@ -291,7 +310,7 @@ export default function AdminProjectEditor({
           const cleanName = item.name.replace(/\/+$/, '')
           const fullPath = folderPath ? `${folderPath}/${cleanName}` : cleanName
           if (isFolder) {
-            if (depth < 4) subFolders.push(fullPath)
+            if (depth < 4 && !visitedFolders.has(fullPath)) subFolders.push(fullPath)
           } else {
             const mimeType = item.metadata?.mimetype || ''
             const isVideo =
@@ -323,6 +342,7 @@ export default function AdminProjectEditor({
       }
 
       await walk('', 0)
+      await Promise.all(KNOWN_SUBFOLDERS.map((sub) => walk(sub, 1)))
       for (const item of seed) {
         if (item?.url && !seenUrls.has(item.url)) {
           seenUrls.add(item.url)

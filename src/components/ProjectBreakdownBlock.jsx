@@ -150,32 +150,36 @@ export default function ProjectBreakdownBlock({ block, onOpenLightbox }) {
 
         {layout === 'two-column' ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <ZoomableImage
-                src={primarySrc}
-                alt={block.title || primaryCaption || 'Project frame 1'}
-                caption={primaryCaption}
-                onOpenLightbox={onOpenLightbox}
-              />
-              {primaryCaption && (
-                <figcaption className="mt-2.5 text-sm text-[#52525B]">
-                  {primaryCaption}
-                </figcaption>
-              )}
-            </div>
-            <div>
-              <ZoomableImage
-                src={secondarySrc}
-                alt={block.title || secondaryCaption || 'Project frame 2'}
-                caption={secondaryCaption}
-                onOpenLightbox={onOpenLightbox}
-              />
-              {secondaryCaption && (
-                <figcaption className="mt-2.5 text-sm text-[#52525B]">
-                  {secondaryCaption}
-                </figcaption>
-              )}
-            </div>
+            {primarySrc && (
+              <div>
+                <ZoomableImage
+                  src={primarySrc}
+                  alt={block.title || primaryCaption || 'Project frame 1'}
+                  caption={primaryCaption}
+                  onOpenLightbox={onOpenLightbox}
+                />
+                {primaryCaption && (
+                  <figcaption className="mt-2.5 text-sm text-[#52525B]">
+                    {primaryCaption}
+                  </figcaption>
+                )}
+              </div>
+            )}
+            {secondarySrc && (
+              <div>
+                <ZoomableImage
+                  src={secondarySrc}
+                  alt={block.title || secondaryCaption || 'Project frame 2'}
+                  caption={secondaryCaption}
+                  onOpenLightbox={onOpenLightbox}
+                />
+                {secondaryCaption && (
+                  <figcaption className="mt-2.5 text-sm text-[#52525B]">
+                    {secondaryCaption}
+                  </figcaption>
+                )}
+              </div>
+            )}
           </div>
         ) : layout === 'text-left-image-right' ? (
           <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-2">
