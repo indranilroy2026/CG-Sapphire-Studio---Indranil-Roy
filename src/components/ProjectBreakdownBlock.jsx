@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Image as ImageIcon, X, ZoomIn } from 'lucide-react'
 import { getVideoEmbedInfo, sanitizeRichHtml } from '../lib/mediaUtils'
 
@@ -59,6 +59,14 @@ export function ImageLightbox({ image, onClose }) {
 }
 
 function ZoomableImage({ src, alt, caption, onOpenLightbox }) {
+  const [imgFailed, setImgFailed] = useState(false)
+
+  useEffect(() => {
+    setImgFailed(false)
+  }, [src])
+
+  if (imgFailed) return null
+
   if (!src) {
     return (
       <div
@@ -88,6 +96,7 @@ function ZoomableImage({ src, alt, caption, onOpenLightbox }) {
         src={src}
         alt={alt || 'Project frame'}
         loading="lazy"
+        onError={() => setImgFailed(true)}
         className="block h-auto w-full object-contain transition-opacity duration-200 group-hover:opacity-95"
       />
       <span className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium text-[#F5F2EB] opacity-0 transition-opacity duration-200 group-hover:opacity-100">

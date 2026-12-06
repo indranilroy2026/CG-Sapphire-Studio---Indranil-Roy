@@ -1407,12 +1407,17 @@ export default function AdminProjectEditor({
                                       </div>
                                     </div>
                                     {src && (
-                                      <div className="aspect-video w-full overflow-hidden rounded border border-[#111114]/15 bg-[#141418]">
+                                      <div className="aspect-video w-full overflow-hidden rounded border border-[#111114]/15 bg-transparent">
                                         <img
                                           key={src}
                                           src={src}
                                           alt={blk.title || slot.label}
-                                          className="h-full w-full object-cover"
+                                          onError={(e) => {
+                                            if (e.currentTarget.parentElement) {
+                                              e.currentTarget.parentElement.style.display = 'none'
+                                            }
+                                          }}
+                                          className="h-full w-full object-contain"
                                         />
                                       </div>
                                     )}
@@ -1448,12 +1453,17 @@ export default function AdminProjectEditor({
                                 />
                               )}
                               {(transientBlockPreviews[blk.id] || blk.mediaUrl) && (
-                                <div className="aspect-video w-full overflow-hidden rounded border border-[#111114]/15 bg-[#141418]">
+                                <div className="aspect-video w-full overflow-hidden rounded border border-[#111114]/15 bg-transparent">
                                   <img
                                     key={transientBlockPreviews[blk.id] || blk.mediaUrl}
                                     src={transientBlockPreviews[blk.id] || blk.mediaUrl}
                                     alt={blk.title || ''}
-                                    className="h-full w-full object-cover"
+                                    onError={(e) => {
+                                      if (e.currentTarget.parentElement) {
+                                        e.currentTarget.parentElement.style.display = 'none'
+                                      }
+                                    }}
+                                    className="h-full w-full object-contain"
                                   />
                                 </div>
                               )}
@@ -1487,6 +1497,11 @@ export default function AdminProjectEditor({
                                   key={transientBlockPreviews[blk.id] || blk.mediaUrl}
                                   src={transientBlockPreviews[blk.id] || blk.mediaUrl}
                                   alt={blk.title || ''}
+                                  onError={(e) => {
+                                    if (e.currentTarget.parentElement) {
+                                      e.currentTarget.parentElement.style.display = 'none'
+                                    }
+                                  }}
                                   className="h-full w-full object-cover"
                                 />
                               ) : (() => {

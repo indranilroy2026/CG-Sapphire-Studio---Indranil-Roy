@@ -843,6 +843,54 @@ function AdminWorkspace({ user, onSignOut }) {
     return refs
   }
 
+  const stripMediaUrlFromProject = (proj, targetUrl) => {
+    if (!proj || !targetUrl) return { updatedProj: proj, changed: false }
+    const cleanTarget = targetUrl.split('?')[0]
+    const matchesTarget = (val) =>
+      typeof val === 'string' && val.trim() && val.split('?')[0] === cleanTarget
+
+    let changed = false
+    const nextProj = { ...proj }
+
+    for (const field of ['thumbnailUrl', 'videoUrl', 'previewVideo']) {
+      if (matchesTarget(nextProj[field])) {
+        nextProj[field] = ''
+        changed = true
+      }
+    }
+    if (nextProj.hoverHighlight && matchesTarget(nextProj.hoverHighlight.previewVideoUrl)) {
+      nextProj.hoverHighlight = { ...nextProj.hoverHighlight, previewVideoUrl: '' }
+      changed = true
+    }
+    if (Array.isArray(nextProj.blocks)) {
+      nextProj.blocks = nextProj.blocks.map((blk) => {
+        if (!blk || typeof blk !== 'object') return blk
+        let blkChanged = false
+        const nextBlk = { ...blk }
+        for (const f of [
+          'mediaUrl',
+          'url',
+          'imageUrl',
+          'secondaryMediaUrl',
+          'secondaryUrl',
+          'secondUrl',
+        ]) {
+          if (matchesTarget(nextBlk[f])) {
+            nextBlk[f] = ''
+            blkChanged = true
+          }
+        }
+        if (blkChanged) {
+          changed = true
+          return nextBlk
+        }
+        return blk
+      })
+    }
+
+    return { updatedProj: nextProj, changed }
+  }
+
   const handleDeleteMediaAsset = async (asset) => {
     if (!supabase || !asset?.path) return
     setDeletingMediaPath(asset.path)
@@ -861,7 +909,64 @@ function AdminWorkspace({ user, onSignOut }) {
       setMediaAssets((prev) => prev.filter((item) => item.path !== asset.path))
       setAllMediaAssets((prev) => prev.filter((item) => item.path !== asset.path))
       setConfirmDeletePath('')
-      if (refs.length > 0) {
+
+      // Strip deleted URL from saved projects & sync to Supabase
+      const changedProjects = []
+      const nextMap = { ...portfolioMap }
+      for (const key of DISCIPLINE_KEYS) {
+        const list = nextMap[key] || []
+        nextMap[key] = list.map((proj) => {
+          const { updatedProj, changed } = stripMediaUrlFromProject(proj, asset.url)
+          if (changed) {
+            changedProjects.push({ discipline: key, proj: updatedProj })
+          }
+          return updatedProj
+        })
+      }
+
+      if (changedProjects.length > 0) {
+        setPortfolioMap(nextMap)
+        savePortfolioMap(nextMap)
+        await Promise.all(
+          changedProjects.map(({ discipline, proj }) =>
+            upsertProjectInSupabase(discipline, proj).catch(() => {})
+          )
+        )
+      }
+
+      // Also clean any localStorage project autosave drafts referencing the deleted URL
+      try {
+        for (let i = 0; i < window.localStorage.length; i += 1) {
+          const lsKey = window.localStorage.key(i)
+          if (!lsKey || !lsKey.includes('cgsapphire')) continue
+          const rawVal = window.localStorage.getItem(lsKey)
+          if (!rawVal || !rawVal.includes(asset.url.split('?')[0])) continue
+          const parsed = JSON.parse(rawVal)
+          if (parsed?.form) {
+            const { updatedProj, changed } = stripMediaUrlFromProject(
+              parsed.form,
+              asset.url
+            )
+            if (changed) {
+              window.localStorage.setItem(
+                lsKey,
+                JSON.stringify({ ...parsed, form: updatedProj })
+              )
+            }
+          }
+        }
+      } catch {
+        // ignore storage parse errors
+      }
+
+      if (changedProjects.length > 0) {
+        const titles = changedProjects.map(
+          ({ proj, discipline }) => proj.title || proj.slug || discipline
+        )
+        setMediaWarning(
+          `Deleted "${asset.name}" and cleared its URL from: ${titles.join(', ')}.`
+        )
+      } else if (refs.length > 0) {
         setMediaWarning(
           `Deleted "${asset.name}", but it was referenced by: ${refs.join(', ')}. Remember to replace the URL in those items.`
         )
