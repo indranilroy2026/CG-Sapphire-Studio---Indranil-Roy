@@ -677,10 +677,12 @@ function AdminWorkspace({ user, onSignOut }) {
 
   // --- Helpers ---
   const persistSettingKey = async (key, value, message) => {
-    const next = { ...siteSettings, [key]: value }
-    setSiteSettings(next)
-    saveSiteSettings(next)
-    if (key === 'site_identity' && value.faviconUrl) {
+    setSiteSettings((prev) => {
+      const next = { ...prev, [key]: value }
+      saveSiteSettings(next)
+      return next
+    })
+    if (key === 'site_identity' && value?.faviconUrl) {
       applyFavicon(value.faviconUrl)
     }
 
@@ -690,10 +692,17 @@ function AdminWorkspace({ user, onSignOut }) {
           .from('studio_settings')
           .upsert({ key, value }, { onConflict: 'key' })
         if (error) {
+          setSyncError(
+            `Supabase settings sync failed ('${key}'): ${error.message}. Saved to localStorage only.`
+          )
           flashStatus(`Saved locally (Supabase: ${error.message}).`)
           return
         }
-      } catch {
+        setSyncError('')
+      } catch (err) {
+        setSyncError(
+          `Supabase settings sync failed ('${key}'): ${err?.message || 'Network error'}. Saved to localStorage only.`
+        )
         flashStatus('Saved locally.')
         return
       }
@@ -710,10 +719,17 @@ function AdminWorkspace({ user, onSignOut }) {
           .from('studio_settings')
           .upsert({ key: 'contact_config', value: contactForm }, { onConflict: 'key' })
         if (error) {
+          setSyncError(
+            `Supabase contact sync failed: ${error.message}. Saved to localStorage only.`
+          )
           flashStatus(`Saved locally (Supabase: ${error.message}).`)
           return
         }
-      } catch {
+        setSyncError('')
+      } catch (err) {
+        setSyncError(
+          `Supabase contact sync failed: ${err?.message || 'Network error'}. Saved to localStorage only.`
+        )
         flashStatus('Saved locally.')
         return
       }
@@ -1009,11 +1025,19 @@ function AdminWorkspace({ user, onSignOut }) {
           .from('studio_settings')
           .upsert({ key: 'cv_documents', value: nextDocs }, { onConflict: 'key' })
         if (error) {
+          setSyncError(
+            `Supabase CV sync failed: ${error.message}. Saved to localStorage only.`
+          )
           flashStatus(`Saved locally (Supabase: ${error.message}).`)
           return
         }
-      } catch {
-        // local fallback
+        setSyncError('')
+      } catch (err) {
+        setSyncError(
+          `Supabase CV sync failed: ${err?.message || 'Network error'}. Saved to localStorage only.`
+        )
+        flashStatus('Saved locally.')
+        return
       }
     }
     if (msg) flashStatus(msg)
