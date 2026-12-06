@@ -35,7 +35,11 @@ import {
 import AdminAuthGate from '../components/AdminAuthGate'
 import AdminProjectEditor from '../components/AdminProjectEditor'
 import UploadDropzone from '../components/UploadDropzone'
-import { getContactConfig, saveContactConfig } from '../data/contactConfig'
+import {
+  getContactConfig,
+  mergeContactConfig,
+  saveContactConfig,
+} from '../data/contactConfig'
 import { getCvDocuments, saveCvDocuments } from '../data/cvDocuments'
 import {
   deleteProjectInSupabase,
@@ -451,8 +455,9 @@ function AdminWorkspace({ user, onSignOut }) {
 
         for (const row of data) {
           if (row.key === 'contact_config' && row.value) {
-            setContactForm((prev) => ({ ...prev, ...row.value }))
-            saveContactConfig(row.value)
+            const mergedContact = mergeContactConfig(row.value)
+            setContactForm(mergedContact)
+            saveContactConfig(mergedContact)
           } else if (row.key === 'cv_documents' && Array.isArray(row.value) && row.value.length > 0) {
             setCvDocs(row.value)
             saveCvDocuments(row.value)
@@ -712,12 +717,14 @@ function AdminWorkspace({ user, onSignOut }) {
 
   const persistContact = async (e) => {
     e.preventDefault()
-    saveContactConfig(contactForm)
+    const payload = { ...contactForm, socialsCustomized: true }
+    setContactForm(payload)
+    saveContactConfig(payload)
     if (supabase) {
       try {
         const { error } = await supabase
           .from('studio_settings')
-          .upsert({ key: 'contact_config', value: contactForm }, { onConflict: 'key' })
+          .upsert({ key: 'contact_config', value: payload }, { onConflict: 'key' })
         if (error) {
           setSyncError(
             `Supabase contact sync failed: ${error.message}. Saved to localStorage only.`

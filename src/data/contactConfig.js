@@ -61,26 +61,41 @@ export const contactConfig = {
   ],
 }
 
+export function mergeContactConfig(parsed = {}) {
+  if (!parsed || typeof parsed !== 'object') return contactConfig
+
+  let socials = Array.isArray(parsed.socials)
+    ? parsed.socials.filter((item) => item && (item.url || item.handle || item.label))
+    : contactConfig.socials
+
+  if (!parsed.socialsCustomized && socials.length < contactConfig.socials.length) {
+    const existingIds = new Set(socials.map((s) => (s.id || '').toLowerCase()))
+    const existingUrls = new Set(
+      socials.map((s) => (s.url || '').trim().toLowerCase().replace(/\/$/, ''))
+    )
+    const missingDefaults = contactConfig.socials.filter((def) => {
+      const defId = (def.id || '').toLowerCase()
+      const defUrl = (def.url || '').trim().toLowerCase().replace(/\/$/, '')
+      return !existingIds.has(defId) && !existingUrls.has(defUrl)
+    })
+    socials = [...socials, ...missingDefaults]
+  }
+
+  return {
+    ...contactConfig,
+    ...parsed,
+    whatsapp: { ...contactConfig.whatsapp, ...(parsed.whatsapp || {}) },
+    availability: { ...contactConfig.availability, ...(parsed.availability || {}) },
+    socials,
+  }
+}
+
 export function getContactConfig() {
   if (typeof window === 'undefined') return contactConfig
   try {
     const raw = window.localStorage.getItem(CONTACT_STORAGE_KEY)
     if (!raw) return contactConfig
-    const parsed = JSON.parse(raw)
-    let socials = Array.isArray(parsed.socials) ? parsed.socials : contactConfig.socials
-    if (socials.length === 1 && socials[0]?.id === 'instagram') {
-      socials = [
-        ...socials,
-        ...contactConfig.socials.filter((s) => s.id !== 'instagram'),
-      ]
-    }
-    return {
-      ...contactConfig,
-      ...parsed,
-      whatsapp: { ...contactConfig.whatsapp, ...(parsed.whatsapp || {}) },
-      availability: { ...contactConfig.availability, ...(parsed.availability || {}) },
-      socials,
-    }
+    return mergeContactConfig(JSON.parse(raw))
   } catch {
     return contactConfig
   }
@@ -88,6 +103,7 @@ export function getContactConfig() {
 
 export function saveContactConfig(nextConfig) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(CONTACT_STORAGE_KEY, JSON.stringify(nextConfig))
+  const merged = mergeContactConfig(nextConfig)
+  window.localStorage.setItem(CONTACT_STORAGE_KEY, JSON.stringify(merged))
   window.dispatchEvent(new CustomEvent(CONTACT_UPDATED_EVENT))
 }
