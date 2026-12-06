@@ -57,7 +57,7 @@ import {
   saveSiteSettings,
 } from '../data/siteSettingsStore'
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient'
-import { optimizeMediaForUpload, resolveUniqueStoragePath } from '../lib/mediaUtils'
+import { optimizeMediaForUpload, sanitizeStorageFilename } from '../lib/mediaUtils'
 import {
   DEFAULT_OG_IMAGE_URL,
   DEFAULT_OG_TITLE,
@@ -1095,14 +1095,13 @@ function AdminWorkspace({ user, onSignOut }) {
       setOptimiseStatus(result.statusText)
     }
 
-    const safeName = await resolveUniqueStoragePath(
-      supabase,
-      'studio-media',
-      folder,
-      preparedFile.name
-    )
+    const cleanFolder = String(folder || '').replace(/^\/+|\/+$/g, '')
+    const safeFile = sanitizeStorageFilename(preparedFile.name)
+    const safeName = cleanFolder
+      ? `${cleanFolder}/${Date.now()}-${safeFile}`
+      : `${Date.now()}-${safeFile}`
     const { error } = await supabase.storage.from('studio-media').upload(safeName, preparedFile, {
-      upsert: true,
+      upsert: false,
       contentType: preparedFile.type || undefined,
     })
     if (error) {
