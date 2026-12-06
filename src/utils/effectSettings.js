@@ -4,7 +4,8 @@ export const EFFECT_SETTINGS_KEY = 'cgsapphire_effect_settings'
 export const EFFECT_SETTINGS_EVENT = 'cgsapphire-effect-settings-updated'
 export const ACTIVE_CURSOR_MODE_EVENT = 'cgsapphire-active-cursor-mode-updated'
 
-export const DEFAULT_OG_IMAGE_URL = 'https://cg-sapphire-studio.vercel.app/images/og-preview.webp'
+export const DEFAULT_OG_IMAGE_URL =
+  'https://hooyvldlwgjdekysyrqt.supabase.co/storage/v1/object/public/studio-media/og-images/og-preview.webp'
 export const DEFAULT_OG_TITLE = 'Indranil Roy — CG Sapphire Studio'
 
 export const DEFAULT_EFFECT_SETTINGS = {
