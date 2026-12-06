@@ -210,22 +210,34 @@ export async function optimizeImageForUpload(
     const canvas = document.createElement('canvas')
     canvas.width = targetWidth
     canvas.height = targetHeight
-    const ctx = canvas.getContext('2d')
+    const ctx = canvas.getContext('2d', { alpha: true })
     if (!ctx) return file
 
+    ctx.clearRect(0, 0, targetWidth, targetHeight)
     ctx.drawImage(img, 0, 0, targetWidth, targetHeight)
 
     const toBlobAsync = (mime) =>
       new Promise((resolve) => canvas.toBlob(resolve, mime, quality))
+
+    const hasAlphaFormat =
+      file.type === 'image/png' ||
+      file.type === 'image/webp' ||
+      /\.(png|webp)$/i.test(file.name || '')
 
     let blob = await toBlobAsync('image/webp')
     let ext = 'webp'
     let mime = 'image/webp'
 
     if (!blob) {
-      blob = await toBlobAsync('image/jpeg')
-      ext = 'jpg'
-      mime = 'image/jpeg'
+      if (hasAlphaFormat) {
+        blob = await toBlobAsync('image/png')
+        ext = 'png'
+        mime = 'image/png'
+      } else {
+        blob = await toBlobAsync('image/jpeg')
+        ext = 'jpg'
+        mime = 'image/jpeg'
+      }
     }
 
     if (!blob) return file

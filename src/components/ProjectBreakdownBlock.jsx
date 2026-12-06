@@ -81,7 +81,7 @@ function ZoomableImage({ src, alt, caption, onOpenLightbox }) {
     <button
       type="button"
       onClick={() => onOpenLightbox?.({ src, alt, caption })}
-      className="group relative block w-full cursor-zoom-in overflow-hidden rounded-lg border border-[#111114]/12 bg-[#141418] text-left transition-colors hover:border-[#785308]/45"
+      className="group relative block w-full cursor-zoom-in overflow-hidden rounded-lg border border-[#111114]/12 bg-transparent text-left transition-colors hover:border-[#785308]/45"
       aria-label={`View full-screen: ${alt || 'Project frame'}`}
     >
       <img
