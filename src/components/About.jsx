@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowRight, ArrowUpRight, Camera, Code2, Cpu, Film } from 'lucide-react'
+import { useSiteSettings } from '../data/siteSettingsStore'
 
 const PILLARS = [
   {
@@ -21,6 +22,7 @@ const PILLARS = [
     num: '03',
     title: 'Electronics',
     to: '/electronics',
+    settingKey: 'showElectronics',
     Icon: Cpu,
     items: 'Embedded Systems · Robotics · UAV / Drones · PCB · CAD & 3D Printing',
   },
@@ -28,6 +30,7 @@ const PILLARS = [
     num: '04',
     title: 'Web Development',
     to: '/web-development',
+    settingKey: 'showWebDev',
     Icon: Code2,
     items: 'Websites · Web Apps · Frontend · UI/UX · Personal Tools',
   },
@@ -36,6 +39,11 @@ const PILLARS = [
 const EASE_OUT = [0.22, 1, 0.36, 1]
 
 export default function About() {
+  const { home_content: homeContent } = useSiteSettings()
+  const visiblePillars = PILLARS.filter(
+    (item) => !item.settingKey || homeContent?.[item.settingKey] !== false
+  )
+
   return (
     <section
       id="about"
@@ -91,7 +99,7 @@ export default function About() {
         {/* Bottom 4-Column Discipline Pillars Strip */}
         <div className="mt-16 border-t border-black/10 pt-12">
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-10">
-            {PILLARS.map(({ num, title, to, Icon, items }, idx) => (
+            {visiblePillars.map(({ num, title, to, Icon, items }, idx) => (
               <motion.div
                 key={num}
                 initial={{ opacity: 0, y: 18 }}
