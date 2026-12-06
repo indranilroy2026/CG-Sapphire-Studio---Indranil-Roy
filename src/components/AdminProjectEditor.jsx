@@ -679,9 +679,13 @@ export default function AdminProjectEditor({
       slug: generatedSlug || `project-${Date.now()}`,
       thumbnailUrl: stripBlob(form.thumbnailUrl),
       videoUrl: stripBlob(form.videoUrl),
-      blocks: (form.blocks || []).map((b) =>
-        b.mediaUrl ? { ...b, mediaUrl: stripBlob(b.mediaUrl) } : b
-      ),
+      blocks: (form.blocks || []).map((b) => ({
+        ...b,
+        mediaUrl: b.mediaUrl ? stripBlob(b.mediaUrl) : b.mediaUrl,
+        secondaryMediaUrl: b.secondaryMediaUrl
+          ? stripBlob(b.secondaryMediaUrl)
+          : b.secondaryMediaUrl,
+      })),
       visibility: finalVisibility,
       published: finalVisibility === 'published',
       cardBadges:

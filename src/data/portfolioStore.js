@@ -99,9 +99,13 @@ export function projectToRow(discipline, project, fallbackOrder = 1) {
     visibility,
     sort_order: project.order ?? fallbackOrder,
     blocks: Array.isArray(project.blocks)
-      ? project.blocks.map((b) =>
-          b.mediaUrl ? { ...b, mediaUrl: stripBlob(b.mediaUrl) } : b
-        )
+      ? project.blocks.map((b) => ({
+          ...b,
+          mediaUrl: b.mediaUrl ? stripBlob(b.mediaUrl) : b.mediaUrl,
+          secondaryMediaUrl: b.secondaryMediaUrl
+            ? stripBlob(b.secondaryMediaUrl)
+            : b.secondaryMediaUrl,
+        }))
       : [],
     updated_at: new Date().toISOString(),
   }

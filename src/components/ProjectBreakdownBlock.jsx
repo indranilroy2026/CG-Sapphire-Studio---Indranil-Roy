@@ -120,6 +120,16 @@ export default function ProjectBreakdownBlock({ block, onOpenLightbox }) {
 
   if (block.type === 'image') {
     const layout = block.layout || 'single'
+    const primarySrc = block.mediaUrl || block.url || block.imageUrl || ''
+    const secondarySrc =
+      block.secondaryMediaUrl ||
+      block.secondaryUrl ||
+      block.secondUrl ||
+      (Array.isArray(block.images) ? block.images[1] : '') ||
+      ''
+    const primaryCaption = block.caption || ''
+    const secondaryCaption = block.secondaryCaption || block.caption2 || ''
+    const richBody = block.body || block.text || ''
 
     return (
       <figure className="border-t border-[#111114]/10 pt-8">
@@ -130,30 +140,30 @@ export default function ProjectBreakdownBlock({ block, onOpenLightbox }) {
         )}
 
         {layout === 'two-column' ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <ZoomableImage
-                src={block.mediaUrl}
-                alt={block.title || block.caption || 'Project frame 1'}
-                caption={block.caption}
+                src={primarySrc}
+                alt={block.title || primaryCaption || 'Project frame 1'}
+                caption={primaryCaption}
                 onOpenLightbox={onOpenLightbox}
               />
-              {block.caption && (
+              {primaryCaption && (
                 <figcaption className="mt-2.5 text-sm text-[#52525B]">
-                  {block.caption}
+                  {primaryCaption}
                 </figcaption>
               )}
             </div>
             <div>
               <ZoomableImage
-                src={block.secondaryMediaUrl}
-                alt={block.title || block.secondaryCaption || 'Project frame 2'}
-                caption={block.secondaryCaption}
+                src={secondarySrc}
+                alt={block.title || secondaryCaption || 'Project frame 2'}
+                caption={secondaryCaption}
                 onOpenLightbox={onOpenLightbox}
               />
-              {block.secondaryCaption && (
+              {secondaryCaption && (
                 <figcaption className="mt-2.5 text-sm text-[#52525B]">
-                  {block.secondaryCaption}
+                  {secondaryCaption}
                 </figcaption>
               )}
             </div>
@@ -161,9 +171,9 @@ export default function ProjectBreakdownBlock({ block, onOpenLightbox }) {
         ) : layout === 'text-left-image-right' ? (
           <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-2">
             <div>
-              {block.body ? (
+              {richBody ? (
                 <div
-                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(block.body) }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(richBody) }}
                   className={RICH_TEXT_CLASSES}
                 />
               ) : (
@@ -172,14 +182,14 @@ export default function ProjectBreakdownBlock({ block, onOpenLightbox }) {
             </div>
             <div>
               <ZoomableImage
-                src={block.mediaUrl}
-                alt={block.title || block.caption || 'Project frame'}
-                caption={block.caption}
+                src={primarySrc}
+                alt={block.title || primaryCaption || 'Project frame'}
+                caption={primaryCaption}
                 onOpenLightbox={onOpenLightbox}
               />
-              {block.caption && (
+              {primaryCaption && (
                 <figcaption className="mt-2.5 text-sm text-[#52525B]">
-                  {block.caption}
+                  {primaryCaption}
                 </figcaption>
               )}
             </div>
@@ -188,16 +198,16 @@ export default function ProjectBreakdownBlock({ block, onOpenLightbox }) {
           <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
             <div className="md:col-span-7">
               <ZoomableImage
-                src={block.mediaUrl}
-                alt={block.title || block.caption || 'Project frame'}
-                caption={block.caption}
+                src={primarySrc}
+                alt={block.title || primaryCaption || 'Project frame'}
+                caption={primaryCaption}
                 onOpenLightbox={onOpenLightbox}
               />
             </div>
             <div className="md:col-span-5">
-              {block.caption && (
+              {primaryCaption && (
                 <figcaption
-                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(block.caption) }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(primaryCaption) }}
                   className={RICH_TEXT_CLASSES}
                 />
               )}
@@ -206,13 +216,13 @@ export default function ProjectBreakdownBlock({ block, onOpenLightbox }) {
         ) : (
           <>
             <ZoomableImage
-              src={block.mediaUrl}
-              alt={block.title || block.caption || 'Project frame'}
-              caption={block.caption}
+              src={primarySrc}
+              alt={block.title || primaryCaption || 'Project frame'}
+              caption={primaryCaption}
               onOpenLightbox={onOpenLightbox}
             />
-            {block.caption && (
-              <figcaption className="mt-3 text-sm text-[#52525B]">{block.caption}</figcaption>
+            {primaryCaption && (
+              <figcaption className="mt-3 text-sm text-[#52525B]">{primaryCaption}</figcaption>
             )}
           </>
         )}
@@ -278,3 +288,4 @@ export default function ProjectBreakdownBlock({ block, onOpenLightbox }) {
 
   return null
 }
+
