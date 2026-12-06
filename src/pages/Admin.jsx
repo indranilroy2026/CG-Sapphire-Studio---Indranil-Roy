@@ -388,6 +388,9 @@ function AdminWorkspace({ user, onSignOut }) {
   const [mediaWarning, setMediaWarning] = useState('')
   const [confirmDeletePath, setConfirmDeletePath] = useState('')
   const [deletingMediaPath, setDeletingMediaPath] = useState('')
+  const [renamingMediaPath, setRenamingMediaPath] = useState('')
+  const [renameDraft, setRenameDraft] = useState('')
+  const [savingRenamePath, setSavingRenamePath] = useState('')
   const [uploadingMedia, setUploadingMedia] = useState(false)
   const [autoOptimiseImages, setAutoOptimiseImages] = useState(true)
   const [autoOptimiseVideos, setAutoOptimiseVideos] = useState(false)
@@ -545,6 +548,8 @@ function AdminWorkspace({ user, onSignOut }) {
     setLoadingMedia(true)
     setMediaError('')
     setConfirmDeletePath('')
+    setRenamingMediaPath('')
+    setRenameDraft('')
 
     const { data, error } = await supabase.storage
       .from('studio-media')
@@ -776,6 +781,90 @@ function AdminWorkspace({ user, onSignOut }) {
     }
 
     setDeletingMediaPath('')
+  }
+
+  const handleRenameMediaAsset = async (asset) => {
+    if (!supabase || !asset?.path) return
+    setMediaError('')
+    setMediaWarning('')
+
+    const rawName = renameDraft.trim()
+    if (!rawName) {
+      setMediaError('Enter a valid file name.')
+      return
+    }
+    if (rawName.includes('/') || rawName.includes('\\')) {
+      setMediaError('File name cannot contain slashes (/ or \\).')
+      return
+    }
+
+    const lastDot = asset.name.lastIndexOf('.')
+    const origExt = lastDot > 0 ? asset.name.slice(lastDot) : ''
+    const hasExt = rawName.includes('.') && rawName.lastIndexOf('.') > 0
+    const nextName = hasExt || !origExt ? rawName : `${rawName}${origExt}`
+
+    const lastSlash = asset.path.lastIndexOf('/')
+    const folderPrefix = lastSlash >= 0 ? asset.path.slice(0, lastSlash + 1) : ''
+    const nextPath = `${folderPrefix}${nextName}`
+
+    if (nextPath === asset.path) {
+      setRenamingMediaPath('')
+      setRenameDraft('')
+      return
+    }
+
+    if (mediaAssets.some((item) => item.path.toLowerCase() === nextPath.toLowerCase())) {
+      setMediaError(`A file named "${nextName}" already exists in this folder.`)
+      return
+    }
+
+    setSavingRenamePath(asset.path)
+    try {
+      const refs = findAssetReferences(asset.url)
+      let renameError = null
+
+      const { error: moveError } = await supabase.storage
+        .from('studio-media')
+        .move(asset.path, nextPath)
+
+      if (moveError) {
+        // Fallback to copy + remove if move isn't supported by storage policies
+        const { error: copyError } = await supabase.storage
+          .from('studio-media')
+          .copy(asset.path, nextPath)
+        if (copyError) {
+          renameError = copyError
+        } else {
+          const { error: removeError } = await supabase.storage
+            .from('studio-media')
+            .remove([asset.path])
+          if (removeError) {
+            renameError = removeError
+          }
+        }
+      }
+
+      if (renameError) {
+        setMediaError(`Rename failed for "${asset.name}": ${renameError.message}`)
+        flashStatus(`Rename failed: ${renameError.message}`)
+        return
+      }
+
+      setRenamingMediaPath('')
+      setRenameDraft('')
+      await loadMediaFolder(mediaFolder)
+      if (ogLibraryAssets.length > 0) {
+        loadAllOgLibraryAssets()
+      }
+      if (refs.length > 0) {
+        setMediaWarning(
+          `Renamed "${asset.name}" to "${nextName}". Note: ${refs.join(', ')} still references the previous URL.`
+        )
+      }
+      flashStatus(`Renamed "${asset.name}" to "${nextName}".`)
+    } finally {
+      setSavingRenamePath('')
+    }
   }
 
   const handleUploadAsset = async (
@@ -2778,6 +2867,8 @@ function AdminWorkspace({ user, onSignOut }) {
                         {mediaAssets.map((asset) => {
                           const isConfirming = confirmDeletePath === asset.path
                           const isDeleting = deletingMediaPath === asset.path
+                          const isRenaming = renamingMediaPath === asset.path
+                          const isSavingRename = savingRenamePath === asset.path
                           const refs = isConfirming ? findAssetReferences(asset.url) : []
 
                           return (
@@ -2818,10 +2909,30 @@ function AdminWorkspace({ user, onSignOut }) {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() =>
+                                    onClick={() => {
+                                      setConfirmDeletePath('')
+                                      if (isRenaming) {
+                                        setRenamingMediaPath('')
+                                        setRenameDraft('')
+                                      } else {
+                                        setRenamingMediaPath(asset.path)
+                                        setRenameDraft(asset.name)
+                                      }
+                                    }}
+                                    disabled={isDeleting || isSavingRename}
+                                    className="cursor-pointer rounded p-1 hover:bg-[#FFE7A0] disabled:opacity-50"
+                                    title="Rename file"
+                                  >
+                                    <Edit3 className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRenamingMediaPath('')
+                                      setRenameDraft('')
                                       setConfirmDeletePath(isConfirming ? '' : asset.path)
-                                    }
-                                    disabled={isDeleting}
+                                    }}
+                                    disabled={isDeleting || isSavingRename}
                                     className="cursor-pointer rounded p-1 text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-50"
                                     title="Delete from studio-media"
                                   >
@@ -2829,6 +2940,50 @@ function AdminWorkspace({ user, onSignOut }) {
                                   </button>
                                 </div>
                               </div>
+
+                              {isRenaming && (
+                                <div className="border-t border-[#111114]/10 bg-[#FFFDF7] px-2.5 py-2 text-[11px]">
+                                  <input
+                                    type="text"
+                                    value={renameDraft}
+                                    onChange={(e) => setRenameDraft(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault()
+                                        handleRenameMediaAsset(asset)
+                                      } else if (e.key === 'Escape') {
+                                        setRenamingMediaPath('')
+                                        setRenameDraft('')
+                                      }
+                                    }}
+                                    disabled={isSavingRename}
+                                    placeholder={asset.name}
+                                    autoFocus
+                                    className="w-full rounded border border-[#111114]/20 bg-white px-2 py-1 text-xs text-[#111114] focus:border-[#785308] focus:outline-none"
+                                  />
+                                  <div className="mt-2 flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRenamingMediaPath('')
+                                        setRenameDraft('')
+                                      }}
+                                      disabled={isSavingRename}
+                                      className="cursor-pointer rounded border border-[#111114]/15 bg-white px-2 py-0.5 font-medium text-[#111114] hover:bg-[#FFF6DD]"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRenameMediaAsset(asset)}
+                                      disabled={isSavingRename}
+                                      className="cursor-pointer rounded bg-[#FFE7A0] px-2.5 py-0.5 font-medium text-[#111114] hover:bg-[#F6D983] disabled:opacity-50"
+                                    >
+                                      {isSavingRename ? 'Saving...' : 'Save'}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
 
                               {isConfirming && (
                                 <div className="border-t border-[#111114]/10 bg-[#FEF2F2] px-2.5 py-2 text-[11px]">
